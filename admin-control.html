@@ -858,13 +858,13 @@ async function saveSecondRound() {
 }
 
 // ===== 4. المعلمون وأعضاء الكنترول والإسنادات =====
-let _users = [];
+let _users = [], _assigns = [];
 async function loadUsersAndAssigns() {
   const [{ data: us }, { data: asg }] = await Promise.all([
     SB.from('grading_users').select('id,username,full_name,role,phone,is_active').order('full_name'),
     SB.from('grading_assignments').select('id,teacher_id,subject,grade,class_name,is_active').eq('is_active', true).order('grade').order('class_name')
   ]);
-  _users = us || [];
+  _users = us || []; _assigns = asg || [];
   const uMap = Object.fromEntries(_users.map(u => [u.id, u.full_name]));
   $('usersBody').innerHTML = _users.map((u, i) => `<tr><td>${i+1}</td><td class="name">${esc(u.full_name)}</td><td>${esc(u.username)}</td><td><span class="badge ${u.role==='control'?'info':'gray'}">${u.role==='control'?'🎯 كنترول':'معلم'}</span></td><td>${esc(u.phone||'—')}</td><td><label class="sw"><input type="checkbox" ${u.is_active?'checked':''} onchange="toggleUser('${u.id}',this)"><span></span></label></td><td><button class="btn ghost sm" onclick="resetUserPw('${u.id}','${esc(u.full_name)}')">🔑</button> <button class="btn ghost sm" onclick="openAssignModal('${u.id}')">➕</button> <button class="btn err sm" onclick="delUser('${u.id}','${esc(u.full_name)}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="7">لا يوجد مستخدمون بعد — اضغط إضافة معلم</td></tr>';
   $('assignsBody').innerHTML = (asg || []).map((a, i) => `<tr><td>${i+1}</td><td class="name">${esc(uMap[a.teacher_id]||'—')}</td><td>${esc(a.subject)}</td><td>${esc(a.grade)}</td><td><b>${esc(a.class_name)}</b></td><td><button class="btn err sm" onclick="delAssign('${a.id}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="6">لا توجد إسنادات بعد</td></tr>';
@@ -1223,45 +1223,117 @@ function openImportSecondRoundModal() {
   ]);
 }
 
-// 5) استيراد وتصدير المعلمين والإسنادات من Excel
+// 5) استيراد وتصدير المعلمين والإسنادات معاً في شيت Excel واحد
 function downloadTeachersTemplate() {
+  const defG = (st.boot?.grades_list || ['الأول'])[0];
   Excel.download([
-    ['اسم المستخدم', 'الاسم الكامل', 'كلمة المرور', 'الصلاحية', 'الهاتف'],
-    ['teacher1', 'أ/ أحمد محمد علي', '123456', 'teacher', '01000000000'],
-    ['control1', 'أ/ محمود حسن (كنترول)', '123456', 'control', '01100000000']
-  ], 'نموذج_استيراد_المعلمين.xlsx', 'المعلمين');
+    ['اسم المستخدم', 'الاسم الكامل', 'كلمة المرور', 'الصلاحية', 'الهاتف', 'الصف', 'المادة', 'الفصول'],
+    ['teacher1', 'أ/ أحمد محمد علي', '123456', 'teacher', '01000000000', defG, 'اللغة العربية', '1/1, 2/1, 3/1'],
+    ['teacher2', 'أ/ سارة محمود', '123456', 'teacher', '01011111111', defG, 'الرياضيات', '1/1, 4/1'],
+    ['control1', 'أ/ محمود حسن (كنترول)', '123456', 'control', '01100000000', '', '', '']
+  ], 'نموذج_المعلمين_والإسنادات.xlsx', 'المعلمين_والإسنادات');
 }
 
 function exportTeachersExcel() {
-  const rows = (_users || []).map(u => [u.username, u.full_name, u.role === 'control' ? 'control' : 'teacher', u.phone || '', u.is_active ? 'نشط' : 'موقوف']);
-  Excel.download([['اسم المستخدم', 'الاسم الكامل', 'الصلاحية', 'الهاتف', 'الحالة'], ...rows], 'قائمة_المعلمين.xlsx', 'المعلمين');
-  notify(`تم تصدير ${rows.length} مستخدم ✓`, 'success');
+  const byTeacher = new Map();
+  (_assigns || []).forEach(a => {
+    if (!byTeacher.has(a.teacher_id)) byTeacher.set(a.teacher_id, new Map());
+    const key = `${a.grade || ''}||${a.subject || ''}`;
+    const m = byTeacher.get(a.teacher_id);
+    if (!m.has(key)) m.set(key, { grade: a.grade || '', subject: a.subject || '', classes: [] });
+    if (a.class_name) m.get(key).classes.push(a.class_name);
+  });
+
+  const rows = [];
+  (_users || []).forEach(u => {
+    const roleStr = u.role === 'control' ? 'control' : 'teacher';
+    const statStr = u.is_active ? 'نشط' : 'موقوف';
+    const asgMap = byTeacher.get(u.id);
+    if (!asgMap || asgMap.size === 0) {
+      rows.push([u.username, u.full_name, '', roleStr, u.phone || '', '', '', '', statStr]);
+    } else {
+      asgMap.forEach(item => {
+        rows.push([u.username, u.full_name, '', roleStr, u.phone || '', item.grade, item.subject, item.classes.join(', '), statStr]);
+      });
+    }
+  });
+
+  Excel.download([
+    ['اسم المستخدم', 'الاسم الكامل', 'كلمة المرور', 'الصلاحية', 'الهاتف', 'الصف', 'المادة', 'الفصول', 'الحالة'],
+    ...rows
+  ], 'شيت_المعلمين_والإسنادات.xlsx', 'المعلمين_والإسنادات');
+  notify(`تم تصدير ${_users.length} مستخدم مع إسناداتهم (${rows.length} صف) ✓`, 'success');
 }
 
 function openImportTeachersModal() {
-  modal('📥 استيراد المعلمين وأعضاء الكنترول من Excel',
-    `<p style="font-size:12.5px;color:var(--muted)">الأعمدة المطلوبة في الشيت: <b>اسم المستخدم | الاسم الكامل | كلمة المرور | الصلاحية (teacher أو control) | الهاتف</b>.<br>لو اسم المستخدم موجود مسبقاً سيتم تحديث بياناته فقط بدون حذف أي معلم.</p>
+  modal('📥 استيراد المعلمين والإسنادات معاً من Excel',
+    `<div class="alert ok" style="font-size:12.5px">⚡ شيت واحد يكفي! يضيف/يُحدّث <b>بيانات المعلمين + كلمات المرور + الإسنادات (الصف والمادة والفصول)</b> في خطوة واحدة.</div>
+     <p style="font-size:12.5px;color:var(--muted)">الأعمدة: <b>اسم المستخدم | الاسم الكامل | كلمة المرور | الصلاحية (teacher أو control) | الهاتف | الصف | المادة | الفصول</b>.<br>• لو تركت <b>كلمة المرور</b> فارغة لمعلم موجود تبقى كلمته الحالية كما هي، وللمعلم الجديد تصبح <code>123456</code>.<br>• يمكنك كتابة أكثر من فصل مفصولة بفاصلة مثل <code>1/1, 2/1, 3/1</code>، أو تكرار صف المعلم لمادة أخرى.</p>
      <div class="field"><label>اختر ملف Excel (.xlsx / .xls / .csv)</label><input type="file" id="impTFile" accept=".xlsx,.xls,.csv" class="input"></div>`, [
-    { text: '📥 استيراد وحفظ', cls: 'ok', onClick: async (c, b) => {
+    { text: '📥 استيراد المعلمين والإسنادات', cls: 'ok', onClick: async (c, b) => {
       const f = $('impTFile').files[0]; if (!f) return notify('اختر ملف Excel أولاً', 'warning');
       b.disabled = true;
       try {
         const raw = await Excel.read(f);
-        const payload = raw.map(r => {
+        const defG = (st.boot?.grades_list || ['الأول'])[0];
+        const userMap = new Map();
+        const assignDrafts = [];
+
+        raw.forEach(r => {
+          const username = pickCol(r, ['اسم المستخدم', 'المستخدم', 'username']).toLowerCase();
+          const full_name = pickCol(r, ['الاسم الكامل', 'اسم المعلم', 'الاسم', 'full_name', 'name']);
+          const password = pickCol(r, ['كلمة المرور', 'كلمة السر', 'password']);
           let role = pickCol(r, ['الصلاحية', 'الدور', 'role']).toLowerCase();
           if (role.includes('كنترول') || role === 'control') role = 'control'; else role = 'teacher';
-          return {
-            username: pickCol(r, ['اسم المستخدم', 'المستخدم', 'username']),
-            full_name: pickCol(r, ['الاسم الكامل', 'اسم المعلم', 'الاسم', 'full_name', 'name']),
-            password: pickCol(r, ['كلمة المرور', 'كلمة السر', 'password']),
-            role,
-            phone: pickCol(r, ['الهاتف', 'الموبايل', 'phone'])
-          };
-        }).filter(x => x.username && x.full_name);
-        if (!payload.length) throw new Error('تأكد من وجود عمودي "اسم المستخدم" و"الاسم الكامل"');
-        const { data, error } = await SB.rpc('admin_bulk_import_teachers', { p_rows: payload });
+          const phone = pickCol(r, ['الهاتف', 'الموبايل', 'phone']);
+
+          if (!username) return;
+          if (!userMap.has(username)) {
+            if (full_name) userMap.set(username, { username, full_name, password, role, phone });
+          } else {
+            const ex = userMap.get(username);
+            if (!ex.password && password) ex.password = password;
+            if (!ex.phone && phone) ex.phone = phone;
+          }
+
+          const sub = pickCol(r, ['المادة', 'subject']);
+          const gr = pickCol(r, ['الصف', 'grade']) || defG;
+          const clsStr = pickCol(r, ['الفصول', 'الفصل', 'class_name', 'class']);
+          if (sub && clsStr) {
+            clsStr.split(/[,،]+/).map(x => x.trim()).filter(Boolean).forEach(cl => {
+              assignDrafts.push({ username, subject: sub, grade: gr, class_name: cl });
+            });
+          }
+        });
+
+        const usersPayload = Array.from(userMap.values());
+        if (!usersPayload.length) throw new Error('تأكد من وجود عمودي "اسم المستخدم" و"الاسم الكامل"');
+
+        const { data, error } = await SB.rpc('admin_bulk_import_teachers', { p_rows: usersPayload });
         if (error) throw error;
-        c(); notify(`تمت إضافة ${data.inserted} وتحديث ${data.updated} مستخدم بنجاح ✓`, 'success');
+
+        let assignedCount = 0;
+        if (assignDrafts.length) {
+          const { data: freshUsers, error: ue } = await SB.from('grading_users').select('id,username');
+          if (ue) throw ue;
+          const uByUser = new Map((freshUsers || []).map(u => [u.username.toLowerCase(), u.id]));
+          const dedup = new Map();
+          assignDrafts.forEach(a => {
+            const tid = uByUser.get(a.username);
+            if (!tid) return;
+            const k = `${tid}||${a.subject}||${a.grade}||${a.class_name}`;
+            if (!dedup.has(k)) dedup.set(k, { teacher_id: tid, subject: a.subject, grade: a.grade, class_name: a.class_name, is_active: true });
+          });
+          const asgRows = Array.from(dedup.values());
+          if (asgRows.length) {
+            const { error: ae } = await SB.from('grading_assignments').upsert(asgRows, { onConflict: 'teacher_id,subject,grade,class_name' });
+            if (ae) throw ae;
+            assignedCount = asgRows.length;
+          }
+        }
+
+        c();
+        notify(`تمت إضافة ${data.inserted} وتحديث ${data.updated} مستخدم` + (assignedCount ? ` + إسناد ${assignedCount} فصل بنجاح ✓` : ' ✓'), 'success');
         loadUsersAndAssigns();
       } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
     }},
