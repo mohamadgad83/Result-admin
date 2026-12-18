@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>لوحة الرصد والكنترول المدرسي</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f4f7fb;--card:#fff;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;--pri:#0f766e;--pri2:#115e59;--ok:#16a34a;--warn:#d97706;--err:#dc2626;--info:#2563eb;--r:14px;--sh:0 6px 20px rgba(15,23,42,.06)}
@@ -107,6 +108,10 @@ td.name{text-align:right;font-weight:700}
           </div>
           <div class="row">
             <button class="btn ghost sm admin-only" onclick="openGenNumbersModal()">🔢 توليد الجلوس والسري</button>
+            <button class="btn ghost sm" onclick="exportStudentsMetaExcel()">📤 شيت الجلوس والسري</button>
+            <button class="btn ghost sm" onclick="openImportStudentsMetaModal()">📥 استيراد الجلوس والسري</button>
+            <button class="btn ghost sm hidden" id="ceExpBtn" onclick="exportExamSheetExcel()">📤 تصدير كشف المادة</button>
+            <button class="btn ghost sm hidden" id="ceImpBtn" onclick="openImportExamSheetModal()">📥 استيراد كشف المادة</button>
             <button class="btn ok sm hidden" id="ceSaveBtn" onclick="saveExamSheet()">💾 حفظ درجات الاختبار</button>
           </div>
         </div>
@@ -174,7 +179,11 @@ td.name{text-align:right;font-weight:700}
             <h3 style="margin:0;color:var(--pri)">📝 رصد درجات الدور الثاني</h3>
             <div style="font-size:12.5px;color:var(--muted)">يعرض طلاب الدور الثاني فقط — والراسب المستجد يصبح "باقٍ للإعادة" والمعيد الراسب يصبح "محول منازل"</div>
           </div>
-          <button class="btn ok sm hidden" id="srSaveBtn" onclick="saveSecondRound()">💾 حفظ الدور الثاني</button>
+          <div class="row">
+            <button class="btn ghost sm hidden" id="srExpBtn" onclick="exportSecondRoundExcel()">📤 تصدير Excel</button>
+            <button class="btn ghost sm hidden" id="srImpBtn" onclick="openImportSecondRoundModal()">📥 استيراد Excel</button>
+            <button class="btn ok sm hidden" id="srSaveBtn" onclick="saveSecondRound()">💾 حفظ الدور الثاني</button>
+          </div>
         </div>
         <div class="row" style="margin-bottom:10px">
           <select class="select" id="srGrade"><option value="">اختر الصف</option></select>
@@ -211,7 +220,11 @@ td.name{text-align:right;font-weight:700}
           <h3 style="margin:0;color:var(--pri)">👨‍🏫 المعلمون وأعضاء الكنترول</h3>
           <div class="row">
             <button class="btn sm" onclick="openAddUserModal()">➕ إضافة معلم / عضو كنترول</button>
+            <button class="btn ghost sm" onclick="downloadTeachersTemplate()">📄 نموذج Excel للمعلمين</button>
+            <button class="btn ghost sm" onclick="exportTeachersExcel()">📤 تصدير المعلمين</button>
+            <button class="btn warn sm" onclick="openImportTeachersModal()">📥 استيراد معلمين (Excel)</button>
             <button class="btn ok sm" onclick="openAssignModal('')">📚 إسناد مادة لفصول</button>
+            <button class="btn ghost sm" onclick="openImportAssignsModal()">📥 استيراد إسنادات (Excel)</button>
           </div>
         </div>
         <div class="tbl-wrap"><table><thead><tr><th>#</th><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>الهاتف</th><th>نشط</th><th>إجراءات</th></tr></thead><tbody id="usersBody"></tbody></table></div>
@@ -261,13 +274,52 @@ td.name{text-align:right;font-weight:700}
         <div class="tbl-wrap"><table><thead><tr><th>الصف</th><th>المادة</th><th>التقييم</th><th>أعمدة الامتحان النظري (ديناميكية)</th><th>النجاح %</th><th>للمجموع</th><th>إدارة</th></tr></thead><tbody id="subsBody"></tbody></table></div>
       </div>
 
+      <div class="card" style="border:2px solid #0f766e33;background:#f0fdfa55">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">🔐 التحكم الكامل في نظام دخول الطلاب وبوابة المدرسة</h3>
+            <div style="font-size:12.5px;color:var(--muted)">حدد كيف يدخل الطالب للموقع (كود / رقم قومي / كلمة سر / رقم جلوس) وافتح أو أغلق البوابة في أي وقت — بدون المساس بأي بيانات مسجلة</div>
+          </div>
+          <button class="btn ok sm" onclick="saveStudentLoginSettings()">💾 حفظ إعدادات الدخول</button>
+        </div>
+        <div class="grid2" style="gap:10px">
+          <div class="field">
+            <label>طريقة دخول الطلاب للموقع</label>
+            <select class="select" id="gLoginMode">
+              <option value="code_auto">كود الطالب + الرقم القومي أو كلمة السر (الوضع الافتراضي الحالي)</option>
+              <option value="code_nid">كود الطالب + الرقم القومي فقط</option>
+              <option value="code_pass">كود الطالب + كلمة السر فقط</option>
+              <option value="nid_pass">الرقم القومي + كلمة السر</option>
+              <option value="seat_nid">رقم الجلوس + الرقم القومي</option>
+              <option value="seat_pass">رقم الجلوس + كلمة السر</option>
+              <option value="code_only">كود الطالب فقط (استعلام سريع)</option>
+              <option value="nid_only">الرقم القومي فقط (استعلام سريع)</option>
+              <option value="seat_only">رقم الجلوس فقط (استعلام سريع)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>رسالة إغلاق البوابة (تظهر عند تعطيل دخول الطلاب)</label>
+            <input class="input" id="gPortalMsg" placeholder="البوابة مغلقة مؤقتاً للصيانة...">
+          </div>
+        </div>
+        <div class="row" style="gap:18px;margin-top:4px">
+          <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="gPortalOn"> <b>فتح بوابة دخول الطلاب</b></label>
+          <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="gAllowPwChg"> <b>السماح للطالب بإنشاء / تغيير كلمة السر</b></label>
+        </div>
+      </div>
+
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
           <div>
-            <h3 style="margin:0;color:var(--pri)">🚪 توزيع الفصول والنظام الدراسي للطلاب (نظامي / خدمات / منازل)</h3>
-            <div style="font-size:12.5px;color:var(--muted)">حدّث فصل أو نظام أي طالب بدون التأثير على استمارة تسجيل الطلاب</div>
+            <h3 style="margin:0;color:var(--pri)">📊 مركز الاستيراد والتصدير الشامل (Excel .xlsx)</h3>
+            <div style="font-size:12.5px;color:var(--muted)">صدّر أو استورد شيتات الطلاب (الفصل، الديانة، اللغة الثانية، نظام الدراسة، الجلوس، السري) ودرجات التقييمات (70) بأمان تام وبدون حذف أي طالب</div>
           </div>
-          <button class="btn sm ghost" onclick="openBulkAssignClassModal()">📥 توزيع فصول جماعي (لصق من Excel)</button>
+          <div class="row">
+            <button class="btn ghost sm" onclick="exportStudentsMetaExcel()">📤 تصدير شيت الطلاب والجلوس والسري</button>
+            <button class="btn warn sm" onclick="openImportStudentsMetaModal()">📥 استيراد شيت الطلاب والجلوس والسري</button>
+            <button class="btn ghost sm" onclick="openEvalExcelModal()">📊 تصدير / استيراد التقييمات (70)</button>
+            <button class="btn sm ghost" onclick="openBulkAssignClassModal()">📋 لصق سريع من Excel</button>
+          </div>
         </div>
       </div>
     </section>
@@ -289,6 +341,7 @@ td.name{text-align:right;font-weight:700}
 <script src="lib/auth.js"></script>
 <script src="lib/toast.js"></script>
 <script src="lib/escape.js"></script>
+<script src="lib/excel.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
@@ -413,6 +466,23 @@ function renderSettingsUI() {
   $('gYear').value = S.academic_year || ''; $('gPrin').value = S.principal_name || '';
   $('gHead').value = S.control_head_name || ''; $('gAnn').value = S.announcement || '';
   $('gAllowEdit').checked = S.allow_teacher_edit !== 'false';
+  if ($('gLoginMode')) $('gLoginMode').value = S.student_login_mode || 'code_auto';
+  if ($('gPortalMsg')) $('gPortalMsg').value = S.student_portal_message || '';
+  if ($('gPortalOn')) $('gPortalOn').checked = S.student_portal_enabled !== 'false';
+  if ($('gAllowPwChg')) $('gAllowPwChg').checked = S.student_allow_password_change !== 'false';
+}
+
+async function saveStudentLoginSettings() {
+  try {
+    await Promise.all([
+      upsertSetting('student_login_mode', $('gLoginMode').value),
+      upsertSetting('student_portal_enabled', $('gPortalOn').checked ? 'true' : 'false'),
+      upsertSetting('student_allow_password_change', $('gAllowPwChg').checked ? 'true' : 'false'),
+      upsertSetting('student_portal_message', $('gPortalMsg').value.trim())
+    ]);
+    notify('تم حفظ إعدادات دخول الطلاب وتفعيلها فوراً ✓', 'success');
+    boot();
+  } catch (e) { notify(e.message, 'error'); }
 }
 
 async function upsertSetting(key, value) {
@@ -456,6 +526,8 @@ async function loadExamSheet() {
     if (secMode) data.students = data.students.slice().sort((a,b) => (Number(a.secret)||999999) - (Number(b.secret)||999999));
     data.secMode = secMode; st.ce = data;
     $('ceSaveBtn').classList.remove('hidden'); $('ceTools').classList.remove('hidden');
+    if ($('ceExpBtn')) $('ceExpBtn').classList.remove('hidden');
+    if ($('ceImpBtn')) $('ceImpBtn').classList.remove('hidden');
     const comps = Array.isArray(data.exam_components) && data.exam_components.length ? data.exam_components : [{ key: 'obj', label: 'تحريري', max: data.exam_max }];
     const maxTot = Number(data.eval_max) + Number(data.exam_max);
     $('ceMeta').innerHTML = `${secMode?'<span class="badge info">🔒 وضع السري</span> • ':''}الطلاب: <b>${data.students.length}</b> • التقييم: <b>${data.eval_max}</b> • النظري: <b>${data.exam_max}</b> (${comps.map(c=>`${c.label}:${c.max}`).join(' + ')}) • النجاح: <b>${data.min_total_pct}%</b>`;
@@ -464,8 +536,9 @@ async function loadExamSheet() {
       const isMan = s.system === 'منازل';
       const ev = isMan ? '' : (s.eval_score ?? '');
       const calc = calcRow(ev, s.exam_score || '', data, isMan);
+      const metaBadges = `${isMan?' <span class="badge warn">منازل</span>':''}${s.inclusion?' <span class="badge info">دمج</span>':''}${s.religion?` <span class="badge gray">${esc(s.religion)}</span>`:''}${s.second_language?` <span class="badge gray">${esc(s.second_language)}</span>`:''}`;
       const idCols = secMode ? `<td><b>${esc(s.secret || ('بدون سري #' + s.code))}</b></td>`
-        : `<td style="color:var(--muted)">${esc(s.seat_no || s.code)}</td><td class="name">${esc(s.name)}${isMan?' <span class="badge warn">منازل</span>':''}${s.inclusion?' <span class="badge info">دمج</span>':''}</td><td><b>${esc(s.class_name||'—')}</b></td>`;
+        : `<td style="color:var(--muted)">${esc(s.seat_no || s.code)}</td><td class="name">${esc(s.name)}${metaBadges}</td><td><b>${esc(s.class_name||'—')}</b></td>`;
       let exCols;
       if (isMan) {
         exCols = `<td colspan="${comps.length + 1}"><input class="input ce-man" style="width:92px;text-align:center;font-weight:700;background:#fffbeb" data-i="${i}" data-sid="${s.id}" data-orig="${esc(s.exam_score||'')}" value="${esc(s.exam_score||'')}" placeholder="منازل 0-${maxTot}"></td>`;
@@ -764,8 +837,8 @@ async function loadSecondRound() {
     const maxS = Number(subRule.eval_max) + Number(subRule.exam_max);
     const list = out.results.filter(r => r.failed.some(f => f.subject === sub)).map(r => ({ ...r, f: r.failed.find(f => f.subject === sub) }));
     st.sr = { g, sub, maxS, list };
-    if (!list.length) { $('srSaveBtn').classList.add('hidden'); $('srWrap').innerHTML = '<div style="text-align:center;padding:24px">🎉 لا يوجد طلاب دور ثانٍ في هذه المادة</div>'; return; }
-    $('srSaveBtn').classList.remove('hidden');
+    if (!list.length) { $('srSaveBtn').classList.add('hidden'); if($('srExpBtn'))$('srExpBtn').classList.add('hidden'); if($('srImpBtn'))$('srImpBtn').classList.add('hidden'); $('srWrap').innerHTML = '<div style="text-align:center;padding:24px">🎉 لا يوجد طلاب دور ثانٍ في هذه المادة</div>'; return; }
+    $('srSaveBtn').classList.remove('hidden'); if($('srExpBtn'))$('srExpBtn').classList.remove('hidden'); if($('srImpBtn'))$('srImpBtn').classList.remove('hidden');
     $('srWrap').innerHTML = `<table id="srTbl"><thead><tr><th>م</th><th>الجلوس/الكود</th><th>الاسم</th><th>الفصل</th><th>القيد</th><th>السبب</th><th>درجة الدور الثاني (${maxS})</th><th>بعد الدورين</th></tr></thead><tbody>${
       list.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.seat_no||r.code)}</td><td class="name">${esc(r.name)}</td><td>${esc(r.class_name||'—')}</td><td>${esc(r.enroll)}</td><td style="color:var(--err)">${esc(r.f.reason)}</td><td><input class="input sr-in" style="width:80px;text-align:center;font-weight:700" data-sid="${r.id}" data-orig="${esc(r.f.sr||'')}" value="${esc(r.f.sr||'')}"></td><td><b>${esc(r.finalStatus)}</b></td></tr>`).join('')
     }</tbody></table>`;
@@ -812,7 +885,12 @@ function resetUserPw(id, nm) {
 }
 function openAssignModal(preId) {
   const gs = st.boot.grades_list || [], subs = [...new Set((st.boot.subjects||[]).map(x=>x.subject))];
-  modal('📚 إسناد مادة لمعلم', `<div class="field"><label>المعلم</label><select class="select" id="asT">${_users.map(u=>`<option value="${u.id}" ${u.id===preId?'selected':''}>${esc(u.full_name)} (${esc(u.username)})</option>`).join('')}</select></div><div class="field"><label>المادة</label><input class="input" id="asS" list="subDl"><datalist id="subDl">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="field"><label>الصف</label><select class="select" id="asG">${gs.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div><div class="field"><label>الفصول (مفصولة بفاصلة مثل: 1/1, 1/2, 1/3)</label><input class="input" id="asC" dir="ltr" placeholder="1/1, 1/2"></div>`, [
+  const initG = gs[0] || '';
+  const renderChips = g => {
+    const cls = (st.boot.classes_by_grade || {})[g] || [];
+    return cls.length ? cls.map(c => `<button type="button" class="btn ghost sm as-chip" data-c="${esc(c)}" style="padding:4px 9px">${esc(c)}</button>`).join(' ') : '<span style="font-size:12px;color:var(--muted)">لا توجد فصول مسجلة لهذا الصف</span>';
+  };
+  modal('📚 إسناد مادة لمعلم', `<div class="field"><label>المعلم</label><select class="select" id="asT">${_users.map(u=>`<option value="${u.id}" ${u.id===preId?'selected':''}>${esc(u.full_name)} (${esc(u.username)})</option>`).join('')}</select></div><div class="field"><label>المادة</label><input class="input" id="asS" list="subDl"><datalist id="subDl">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="field"><label>الصف</label><select class="select" id="asG">${gs.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div><div class="field"><label>اضغط لاختيار الفصول المسجلة بالمدرسة (أو اكتبها بالأسفل)</label><div id="asChips" class="row" style="gap:6px;margin-bottom:6px">${renderChips(initG)}</div><input class="input" id="asC" dir="ltr" placeholder="1/1, 2/1, 3/1"></div>`, [
     { text: '💾 إسناد', cls: 'ok', onClick: async (c, b) => {
       const cls = $('asC').value.split(/[,،\n]+/).map(x=>x.trim()).filter(Boolean);
       if (!$('asT').value || !$('asS').value.trim() || !cls.length) return notify('أكمل البيانات','warning');
@@ -823,6 +901,20 @@ function openAssignModal(preId) {
       c(); notify(`تم إسناد ${cls.length} فصل ✓`,'success'); loadUsersAndAssigns();
     }}
   ]);
+  const bindChips = () => {
+    document.querySelectorAll('#asChips .as-chip').forEach(btn => {
+      btn.onclick = () => {
+        const cur = $('asC').value.split(/[,،\n]+/).map(x=>x.trim()).filter(Boolean);
+        const val = btn.dataset.c;
+        const idx = cur.indexOf(val);
+        if (idx >= 0) { cur.splice(idx, 1); btn.classList.remove('ok'); btn.classList.add('ghost'); }
+        else { cur.push(val); btn.classList.remove('ghost'); btn.classList.add('ok'); }
+        $('asC').value = cur.join(', ');
+      };
+    });
+  };
+  bindChips();
+  $('asG').onchange = () => { $('asChips').innerHTML = renderChips($('asG').value); bindChips(); };
 }
 
 // ===== 5. إدارة الأعمدة والفترات والمواد (بدون SQL!) =====
@@ -921,6 +1013,293 @@ function openBulkAssignClassModal() {
 async function loadAudit() {
   const { data } = await SB.from('grading_audit_log').select('*').order('created_at', { ascending: false }).limit(200);
   $('auditBody').innerHTML = (data||[]).map(r => `<tr><td>${new Date(r.created_at).toLocaleString('ar-EG')}</td><td class="name">${esc(r.actor_name||r.actor_username)}</td><td>${esc(r.period_code)}</td><td>${esc(r.subject)}</td><td>${esc(r.class_name)}</td><td class="name">${esc(r.student_name)}</td><td>${esc(r.field_name)}</td><td style="color:var(--err)">${esc(r.old_value||'—')}</td><td style="color:var(--ok);font-weight:700">${esc(r.new_value||'—')}</td></tr>`).join('') || '<tr><td colspan="9">لا توجد تعديلات مسجلة بعد</td></tr>';
+}
+
+// ===== مركز الاستيراد والتصدير الشامل (Excel .xlsx) =====
+function pickCol(row, aliases) {
+  const keys = Object.keys(row || {});
+  for (const a of aliases) {
+    const k = keys.find(x => x.trim().toLowerCase() === a.toLowerCase());
+    if (k !== undefined) return String(row[k] ?? '').trim();
+  }
+  return '';
+}
+
+// 1) تصدير واستيراد شيت الطلاب وأرقام الجلوس والأرقام السرية والفصول
+async function exportStudentsMetaExcel() {
+  try {
+    const grade = $('ceGrade')?.value || '';
+    const { data, error } = await SB.rpc('control_get_students_export', { p_token: st.ctrlToken, p_grade: grade });
+    if (error) throw error;
+    const rows = data.students || [];
+    const aoa = [
+      ['كود الطالب', 'اسم الطالب', 'الرقم القومي', 'الصف', 'الفصل', 'نظام الدراسة', 'الديانة', 'اللغة الثانية', 'النوع', 'دمج', 'رقم الجلوس', 'الرقم السري ت1', 'الرقم السري ت2'],
+      ...rows.map(s => [s.student_code, s.full_name, s.national_id, s.grade, s.class_name, s.study_system, s.religion, s.second_language, s.gender, s.inclusion ? 'نعم' : 'لا', s.seat_no, s.secret_t1, s.secret_t2])
+    ];
+    Excel.download(aoa, `شيت_الطلاب_والجلوس_والسري_${grade || 'الكل'}.xlsx`, 'الطلاب');
+    notify(`تم تصدير ${rows.length} طالب إلى Excel ✓`, 'success');
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+function openImportStudentsMetaModal() {
+  modal('📥 استيراد شيت أرقام الجلوس والأرقام السرية وبيانات الطلاب (Excel)',
+    `<div class="alert warn">🛡️ استيراد آمن 100%: يُحدّث فقط البيانات الموجودة في الشيت (الفصل، نظام الدراسة، الديانة، اللغة الثانية، الدمج، رقم الجلوس، سري ت1، سري ت2) بالمطابقة عبر <b>كود الطالب</b> أو <b>الرقم القومي</b>، ولا يحذف أي طالب مطلقاً.</div>
+     <div class="field"><label>اختر ملف Excel (.xlsx / .xls / .csv)</label><input type="file" id="impMetaFile" accept=".xlsx,.xls,.csv" class="input"></div>
+     <div id="impMetaInfo" style="font-size:12.5px;color:var(--muted)">نصيحة: اضغط "📤 تصدير شيت الطلاب والجلوس والسري" أولاً، عدّل فيه الأرقام ثم أعد رفعه هنا.</div>`, [
+    { text: '📥 استيراد وتحديث', cls: 'ok', onClick: async (c, b) => {
+      const f = $('impMetaFile').files[0];
+      if (!f) return notify('اختر ملف Excel أولاً', 'warning');
+      b.disabled = true;
+      try {
+        const raw = await Excel.read(f);
+        const payload = raw.map(r => {
+          const obj = {
+            student_code: pickCol(r, ['كود الطالب', 'الكود', 'student_code', 'code']),
+            national_id: pickCol(r, ['الرقم القومي', 'national_id', 'nid']),
+            class_name: pickCol(r, ['الفصل', 'class_name', 'class']),
+            study_system: pickCol(r, ['نظام الدراسة', 'النظام', 'study_system', 'system']),
+            religion: pickCol(r, ['الديانة', 'religion']),
+            second_language: pickCol(r, ['اللغة الثانية', 'second_language', 'lang2']),
+            inclusion: pickCol(r, ['دمج', 'الدمج', 'inclusion']),
+            seat_no: pickCol(r, ['رقم الجلوس', 'الجلوس', 'seat_no']),
+            secret_t1: pickCol(r, ['الرقم السري ت1', 'سري ت1', 'الرقم السري', 'secret_t1']),
+            secret_t2: pickCol(r, ['الرقم السري ت2', 'سري ت2', 'secret_t2'])
+          };
+          return obj;
+        }).filter(x => x.student_code || x.national_id);
+        if (!payload.length) throw new Error('لم يتم العثور على أعمدة "كود الطالب" أو "الرقم القومي" في الملف');
+        const { data, error } = await SB.rpc('control_bulk_import_student_meta', { p_token: st.ctrlToken, p_rows: payload });
+        if (error) throw error;
+        c(); notify(`تم تحديث ${data.updated} طالب بنجاح ✓` + (data.not_found ? ` (لم يُعثر على ${data.not_found})` : ''), 'success');
+        boot();
+      } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
+    }},
+    { text: 'إلغاء', cls: 'ghost' }
+  ]);
+}
+
+// 2) تصدير واستيراد كشف درجات الكنترول (المادة الحالية)
+function exportExamSheetExcel() {
+  if (!st.ce) return notify('حمّل كشف المادة أولاً', 'warning');
+  const d = st.ce;
+  const comps = Array.isArray(d.exam_components) && d.exam_components.length ? d.exam_components : [{ key: 'obj', label: 'تحريري', max: d.exam_max }];
+  const headers = ['كود الطالب', 'رقم الجلوس', 'الرقم السري', 'اسم الطالب', 'الفصل', 'النظام', 'الديانة', 'اللغة الثانية', `التقييم (${d.eval_max})`, ...comps.map(c => c.label), `النظري (${d.exam_max})`];
+  const rows = d.students.map(s => [
+    s.code, s.seat_no, s.secret, s.name, s.class_name, s.system, s.religion || '', s.second_language || '',
+    s.system === 'منازل' ? 'منازل' : (s.eval_score ?? ''),
+    ...comps.map(c => s.system === 'منازل' ? '' : ((s.components || {})[c.key] ?? '')),
+    s.exam_score || ''
+  ]);
+  Excel.download([headers, ...rows], `كنترول_${d.subject}_${d.grade}_${d.term}.xlsx`, 'رصد_الكنترول');
+  notify('تم تصدير كشف المادة إلى Excel ✓', 'success');
+}
+
+function openImportExamSheetModal() {
+  if (!st.ce) return notify('حمّل كشف المادة أولاً', 'warning');
+  const d = st.ce;
+  const comps = Array.isArray(d.exam_components) && d.exam_components.length ? d.exam_components : [{ key: 'obj', label: 'تحريري', max: d.exam_max }];
+  modal(`📥 استيراد درجات الكنترول — ${d.subject} (${d.term})`,
+    `<p style="font-size:12.5px;color:var(--muted)">يطابق تلقائياً بـ <b>كود الطالب</b> أو <b>رقم الجلوس</b> أو <b>الرقم السري</b> ويقرأ أعمدة الاختبار (${comps.map(c => c.label).join('، ')}) أو عمود <b>النظري</b>.</p>
+     <div class="field"><label>اختر ملف Excel (.xlsx / .csv)</label><input type="file" id="impExFile" accept=".xlsx,.xls,.csv" class="input"></div>`, [
+    { text: '📥 تعبئة الكشف', cls: 'ok', onClick: async (c, b) => {
+      const f = $('impExFile').files[0]; if (!f) return notify('اختر ملفاً أولاً', 'warning');
+      b.disabled = true;
+      try {
+        const raw = await Excel.read(f);
+        const byCode = new Map(), bySeat = new Map(), bySec = new Map();
+        d.students.forEach((s, idx) => {
+          if (s.code) byCode.set(String(s.code).trim(), idx);
+          if (s.seat_no) bySeat.set(String(s.seat_no).trim(), idx);
+          if (s.secret) bySec.set(String(s.secret).trim(), idx);
+        });
+        let matched = 0;
+        raw.forEach(r => {
+          const code = pickCol(r, ['كود الطالب', 'الكود', 'student_code']);
+          const seat = pickCol(r, ['رقم الجلوس', 'الجلوس', 'seat_no']);
+          const sec  = pickCol(r, ['الرقم السري', 'السري', 'الرقم السري ت1', 'الرقم السري ت2', 'secret']);
+          const idx = byCode.has(code) ? byCode.get(code) : (bySeat.has(seat) ? bySeat.get(seat) : (bySec.has(sec) ? bySec.get(sec) : -1));
+          if (idx < 0) return;
+          const tr = document.querySelector(`#ceTbl tbody tr[data-i="${idx}"]`);
+          if (!tr) return;
+          const isMan = tr.dataset.man === '1';
+          if (isMan) {
+            const v = pickCol(r, [`النظري (${d.exam_max})`, 'النظري', 'الدرجة', 'exam_score']);
+            if (v !== '') { const inp = tr.querySelector('.ce-man'); if (inp) { inp.value = normG(v); inp.dispatchEvent(new Event('input', { bubbles: true })); matched++; } }
+          } else {
+            let any = false;
+            comps.forEach(cm => {
+              const v = pickCol(r, [cm.label, `${cm.label} (${cm.max})`, cm.key]);
+              if (v !== '') {
+                const inp = tr.querySelector(`.ce-c[data-ck="${cm.key}"]`);
+                if (inp) { inp.value = normG(v); inp.dispatchEvent(new Event('input', { bubbles: true })); any = true; }
+              }
+            });
+            if (any) matched++;
+          }
+        });
+        c(); notify(`تمت تعبئة درجات ${matched} طالب من Excel — اضغط "💾 حفظ درجات الاختبار" للتأكيد ✓`, 'success');
+      } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
+    }},
+    { text: 'إلغاء', cls: 'ghost' }
+  ]);
+}
+
+// 3) تصدير واستيراد درجات التقييمات (70 درجة)
+function openEvalExcelModal() {
+  const gs = st.boot.grades_list || [], ps = st.boot.periods || [], subs = [...new Set((st.boot.subjects||[]).map(x => x.subject))];
+  modal('📊 تصدير واستيراد شيت التقييمات (70 درجة) — Excel',
+    `<div class="grid2" style="gap:8px">
+       <div class="field"><label>الفترة</label><select class="select" id="evP">${ps.map(p => `<option value="${esc(p.code)}">${esc(p.name)} (${esc(p.code)})</option>`).join('')}</select></div>
+       <div class="field"><label>الصف</label><select class="select" id="evG">${gs.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div>
+       <div class="field"><label>المادة</label><select class="select" id="evS">${subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select></div>
+       <div class="field"><label>الفصل (اختياري — اتركه فارغاً للكل)</label><input class="input" id="evC" placeholder="مثال: 1/1"></div>
+     </div>
+     <div class="field" style="margin-top:8px"><label>لاستيراد درجات التقييمات: اختر ملف Excel (.xlsx / .csv)</label><input type="file" id="evFile" accept=".xlsx,.xls,.csv" class="input"></div>`, [
+    { text: '📤 تصدير Excel', cls: 'ghost', onClick: async (c, b) => {
+      b.disabled = true;
+      try {
+        const { data, error } = await SB.rpc('control_get_eval_export', { p_token: st.ctrlToken, p_period: $('evP').value, p_grade: $('evG').value, p_class: $('evC').value.trim(), p_subject: $('evS').value });
+        if (error) throw error;
+        const flds = data.fields || [];
+        const headers = ['كود الطالب', 'رقم الجلوس', 'اسم الطالب', 'الفصل', ...flds.map(f => f.name)];
+        const rows = (data.students || []).map(s => [s.student_code, s.seat_no, s.full_name, s.class_name, ...flds.map(f => (s.grades || {})[f.name] ?? '')]);
+        Excel.download([headers, ...rows], `تقييمات_${$('evS').value}_${$('evP').value}.xlsx`, 'التقييمات');
+        notify(`تم تصدير ${rows.length} طالب إلى Excel ✓`, 'success');
+      } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
+    }},
+    { text: '📥 استيراد وحفظ', cls: 'ok', onClick: async (c, b) => {
+      const f = $('evFile').files[0]; if (!f) return notify('اختر ملف Excel أولاً', 'warning');
+      b.disabled = true;
+      try {
+        const raw = await Excel.read(f);
+        const skipCols = new Set(['كود الطالب','الكود','student_code','رقم الجلوس','الجلوس','seat_no','اسم الطالب','الاسم','الفصل','الصف']);
+        const payload = raw.map(r => {
+          const grades = {};
+          Object.keys(r).forEach(k => { if (!skipCols.has(k.trim())) grades[k.trim()] = normG(r[k]); });
+          return { student_code: pickCol(r, ['كود الطالب','الكود','student_code']), seat_no: pickCol(r, ['رقم الجلوس','الجلوس','seat_no']), grades };
+        }).filter(x => x.student_code || x.seat_no);
+        const { data, error } = await SB.rpc('control_bulk_import_eval_grades', { p_token: st.ctrlToken, p_period: $('evP').value, p_subject: $('evS').value, p_rows: payload });
+        if (error) throw error;
+        c(); notify(`تم استيراد وحفظ ${data.saved} درجة تقييم بنجاح ✓`, 'success');
+      } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
+    }},
+    { text: 'إغلاق', cls: 'ghost' }
+  ]);
+}
+
+// 4) تصدير واستيراد الدور الثاني
+function exportSecondRoundExcel() {
+  if (!st.sr || !st.sr.list.length) return;
+  const headers = ['كود الطالب', 'رقم الجلوس', 'اسم الطالب', 'الفصل', 'السبب', `درجة الدور الثاني (${st.sr.maxS})`];
+  const rows = st.sr.list.map(r => [r.code, r.seat_no, r.name, r.class_name, r.f.reason, r.f.sr || '']);
+  Excel.download([headers, ...rows], `دور_ثاني_${st.sr.sub}_${st.sr.g}.xlsx`, 'الدور_الثاني');
+  notify('تم تصدير كشف الدور الثاني ✓', 'success');
+}
+
+function openImportSecondRoundModal() {
+  if (!st.sr) return;
+  modal(`📥 استيراد درجات الدور الثاني — ${st.sr.sub}`, '<div class="field"><label>اختر ملف Excel (.xlsx / .csv)</label><input type="file" id="srFile" accept=".xlsx,.xls,.csv" class="input"></div>', [
+    { text: '📥 تعبئة', cls: 'ok', onClick: async (c, b) => {
+      const f = $('srFile').files[0]; if (!f) return notify('اختر ملفاً أولاً', 'warning');
+      b.disabled = true;
+      try {
+        const raw = await Excel.read(f);
+        const byCode = new Map(), bySeat = new Map();
+        st.sr.list.forEach(r => { if (r.code) byCode.set(String(r.code).trim(), r.id); if (r.seat_no) bySeat.set(String(r.seat_no).trim(), r.id); });
+        let n = 0;
+        raw.forEach(r => {
+          const code = pickCol(r, ['كود الطالب','الكود','student_code']);
+          const seat = pickCol(r, ['رقم الجلوس','الجلوس','seat_no']);
+          const sid = byCode.get(code) || bySeat.get(seat);
+          const v = pickCol(r, [`درجة الدور الثاني (${st.sr.maxS})`, 'درجة الدور الثاني', 'الدرجة', 'score']);
+          if (sid && v !== '') {
+            const inp = document.querySelector(`#srTbl .sr-in[data-sid="${sid}"]`);
+            if (inp) { inp.value = normG(v); n++; }
+          }
+        });
+        c(); notify(`تمت تعبئة ${n} طالب — اضغط "💾 حفظ الدور الثاني" ✓`, 'success');
+      } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
+    }}
+  ]);
+}
+
+// 5) استيراد وتصدير المعلمين والإسنادات من Excel
+function downloadTeachersTemplate() {
+  Excel.download([
+    ['اسم المستخدم', 'الاسم الكامل', 'كلمة المرور', 'الصلاحية', 'الهاتف'],
+    ['teacher1', 'أ/ أحمد محمد علي', '123456', 'teacher', '01000000000'],
+    ['control1', 'أ/ محمود حسن (كنترول)', '123456', 'control', '01100000000']
+  ], 'نموذج_استيراد_المعلمين.xlsx', 'المعلمين');
+}
+
+function exportTeachersExcel() {
+  const rows = (_users || []).map(u => [u.username, u.full_name, u.role === 'control' ? 'control' : 'teacher', u.phone || '', u.is_active ? 'نشط' : 'موقوف']);
+  Excel.download([['اسم المستخدم', 'الاسم الكامل', 'الصلاحية', 'الهاتف', 'الحالة'], ...rows], 'قائمة_المعلمين.xlsx', 'المعلمين');
+  notify(`تم تصدير ${rows.length} مستخدم ✓`, 'success');
+}
+
+function openImportTeachersModal() {
+  modal('📥 استيراد المعلمين وأعضاء الكنترول من Excel',
+    `<p style="font-size:12.5px;color:var(--muted)">الأعمدة المطلوبة في الشيت: <b>اسم المستخدم | الاسم الكامل | كلمة المرور | الصلاحية (teacher أو control) | الهاتف</b>.<br>لو اسم المستخدم موجود مسبقاً سيتم تحديث بياناته فقط بدون حذف أي معلم.</p>
+     <div class="field"><label>اختر ملف Excel (.xlsx / .xls / .csv)</label><input type="file" id="impTFile" accept=".xlsx,.xls,.csv" class="input"></div>`, [
+    { text: '📥 استيراد وحفظ', cls: 'ok', onClick: async (c, b) => {
+      const f = $('impTFile').files[0]; if (!f) return notify('اختر ملف Excel أولاً', 'warning');
+      b.disabled = true;
+      try {
+        const raw = await Excel.read(f);
+        const payload = raw.map(r => {
+          let role = pickCol(r, ['الصلاحية', 'الدور', 'role']).toLowerCase();
+          if (role.includes('كنترول') || role === 'control') role = 'control'; else role = 'teacher';
+          return {
+            username: pickCol(r, ['اسم المستخدم', 'المستخدم', 'username']),
+            full_name: pickCol(r, ['الاسم الكامل', 'اسم المعلم', 'الاسم', 'full_name', 'name']),
+            password: pickCol(r, ['كلمة المرور', 'كلمة السر', 'password']),
+            role,
+            phone: pickCol(r, ['الهاتف', 'الموبايل', 'phone'])
+          };
+        }).filter(x => x.username && x.full_name);
+        if (!payload.length) throw new Error('تأكد من وجود عمودي "اسم المستخدم" و"الاسم الكامل"');
+        const { data, error } = await SB.rpc('admin_bulk_import_teachers', { p_rows: payload });
+        if (error) throw error;
+        c(); notify(`تمت إضافة ${data.inserted} وتحديث ${data.updated} مستخدم بنجاح ✓`, 'success');
+        loadUsersAndAssigns();
+      } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
+    }},
+    { text: 'إلغاء', cls: 'ghost' }
+  ]);
+}
+
+function openImportAssignsModal() {
+  modal('📥 استيراد إسنادات المعلمين من Excel',
+    `<p style="font-size:12.5px;color:var(--muted)">الأعمدة: <b>اسم المستخدم | المادة | الصف | الفصل</b> (يمكن كتابة أكثر من فصل مفصولة بفاصلة مثل <code>1/1, 2/1</code>).</p>
+     <div class="field"><label>اختر ملف Excel (.xlsx / .csv)</label><input type="file" id="impAsgFile" accept=".xlsx,.xls,.csv" class="input"></div>`, [
+    { text: '📄 نموذج', cls: 'ghost', onClick: () => Excel.download([['اسم المستخدم','المادة','الصف','الفصل'],['teacher1','اللغة العربية','الأول','1/1, 2/1']], 'نموذج_الإسنادات.xlsx', 'الإسنادات') },
+    { text: '📥 استيراد الإسنادات', cls: 'ok', onClick: async (c, b) => {
+      const f = $('impAsgFile').files[0]; if (!f) return notify('اختر ملفاً أولاً', 'warning');
+      b.disabled = true;
+      try {
+        const raw = await Excel.read(f);
+        const uByUser = new Map(_users.map(u => [u.username.toLowerCase(), u.id]));
+        const rows = [];
+        raw.forEach(r => {
+          const u = pickCol(r, ['اسم المستخدم', 'المستخدم', 'username']).toLowerCase();
+          const sub = pickCol(r, ['المادة', 'subject']);
+          const gr = pickCol(r, ['الصف', 'grade']) || (st.boot.grades_list || ['الأول'])[0];
+          const clsStr = pickCol(r, ['الفصل', 'الفصول', 'class_name', 'class']);
+          const tid = uByUser.get(u);
+          if (!tid || !sub || !clsStr) return;
+          clsStr.split(/[,،]+/).map(x => x.trim()).filter(Boolean).forEach(cl => {
+            rows.push({ teacher_id: tid, subject: sub, grade: gr, class_name: cl, is_active: true });
+          });
+        });
+        if (!rows.length) throw new Error('لم يتم مطابقة أي إسناد — تأكد من استيراد المعلمين أولاً ومطابقة اسم المستخدم');
+        const { error } = await SB.from('grading_assignments').upsert(rows, { onConflict: 'teacher_id,subject,grade,class_name' });
+        if (error) throw error;
+        c(); notify(`تم استيراد ${rows.length} إسناد بنجاح ✓`, 'success');
+        loadUsersAndAssigns();
+      } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
+    }}
+  ]);
 }
 
 // ===== البدء =====

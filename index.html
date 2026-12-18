@@ -255,14 +255,14 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-grad
 
           <form id="loginForm" novalidate>
             <div class="form-group">
-              <label for="studentCode">كود الطالب</label>
+              <label for="studentCode" id="primaryIdLabel">كود الطالب</label>
               <div class="input-wrap">
                 <span class="icon">👤</span>
                 <input type="text" id="studentCode" placeholder="مثال: 0100" required dir="ltr" inputmode="numeric" autocomplete="off">
               </div>
             </div>
 
-            <div class="form-group">
+            <div class="form-group" id="credGroup">
               <label for="credential">
                 <span id="credLabel">الرقم القومي</span>
                 <span class="badge" id="credBadge" style="display:none;">مطلوب</span>
@@ -319,6 +319,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-grad
           </div>
 
           <button class="dash-action btn-primary" id="dashAction">🚀 املأ الاستمارة الآن</button>
+          <button class="dash-action btn-primary" id="dashResultBtn" style="display:none;background:linear-gradient(135deg,#0f766e,#0d9488);" onclick="location.href='student-result.html'">📊 عرض نتيجتي</button>
           <button class="dash-action btn-outline" id="dashLogout">🚪 تسجيل الخروج</button>
 
           <div class="dash-refresh" onclick="refreshDashboard()">🔄 تحديث البيانات</div>
@@ -409,8 +410,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-grad
     <button class="close-x" onclick="closePasswordModal()">×</button>
     <div class="modal-header">
       <div class="modal-icon">🔑</div>
-      <h3>إنشاء كلمة سر</h3>
-      <p>ستُستخدم للدخول بدلاً من الرقم القومي في المرات القادمة</p>
+      <h3 id="pwModalTitle">إنشاء كلمة سر</h3>
+      <p id="pwModalDesc">ستُستخدم للدخول بدلاً من الرقم القومي في المرات القادمة</p>
     </div>
 
     <div class="warn-block">
@@ -453,13 +454,90 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-grad
 <script>
 let currentStudent = null;
 let authToken = null;
+let loginConfig = {
+  login_mode: 'code_auto',
+  allow_password_change: true,
+  portal_enabled: true,
+  portal_message: '',
+  results_published: false
+};
 
 document.getElementById('yearDisplay').textContent = new Date().getFullYear();
 
+async function loadLoginConfig() {
+  try {
+    const { data, error } = await SB.rpc('get_student_login_config');
+    if (!error && data && data.ok) {
+      loginConfig = Object.assign(loginConfig, data);
+    }
+  } catch (e) {}
+  applyLoginModeUI();
+}
+
+function applyLoginModeUI() {
+  const mode = loginConfig.login_mode || 'code_auto';
+  const idLbl = document.getElementById('primaryIdLabel');
+  const idInp = document.getElementById('studentCode');
+  const credGroup = document.getElementById('credGroup');
+  const credLbl = document.getElementById('credLabel');
+  const credInp = document.getElementById('credential');
+  const credHint = document.getElementById('credHintText');
+  const credToggle = document.getElementById('credToggle');
+  const errEl = document.getElementById('errorMsg');
+  const loginBtn = document.getElementById('loginBtn');
+
+  if (!loginConfig.portal_enabled) {
+    errEl.textContent = '🔒 ' + (loginConfig.portal_message || 'البوابة مغلقة مؤقتاً من قِبل إدارة المدرسة');
+    errEl.classList.add('show');
+    if (loginBtn) loginBtn.disabled = true;
+  } else {
+    if (loginBtn) loginBtn.disabled = false;
+  }
+
+  // Primary identifier label
+  if (mode === 'nid_pass' || mode === 'nid_only') {
+    idLbl.textContent = 'الرقم القومي';
+    idInp.placeholder = 'أدخل الرقم القومي (14 رقم)';
+  } else if (mode === 'seat_nid' || mode === 'seat_pass' || mode === 'seat_only') {
+    idLbl.textContent = 'رقم الجلوس';
+    idInp.placeholder = 'أدخل رقم الجلوس';
+  } else {
+    idLbl.textContent = 'كود الطالب';
+    idInp.placeholder = 'مثال: 476223882';
+  }
+
+  // Secondary credential visibility & mode
+  if (mode === 'code_only' || mode === 'nid_only' || mode === 'seat_only') {
+    credGroup.style.display = 'none';
+    credInp.required = false;
+  } else {
+    credGroup.style.display = '';
+    credInp.required = true;
+    if (mode === 'code_pass' || mode === 'nid_pass' || mode === 'seat_pass') {
+      credLbl.textContent = 'كلمة السر';
+      credInp.placeholder = 'أدخل كلمة السر';
+      credInp.type = 'password';
+      credHint.textContent = 'أدخل كلمة السر الخاصة بحسابك';
+      credToggle.classList.add('visible');
+      credToggle.textContent = '👁️';
+    } else if (mode === 'code_nid' || mode === 'seat_nid') {
+      credLbl.textContent = 'الرقم القومي';
+      credInp.placeholder = '14 رقم';
+      credInp.type = 'text';
+      credHint.textContent = 'أدخل رقمك القومي (14 رقم)';
+      credToggle.classList.remove('visible');
+    } else {
+      // code_auto (default)
+      const savedPref = localStorage.getItem('studentPrefLogin') || 'national_id';
+      updateLoginField(savedPref);
+    }
+  }
+}
+
 (async function init() {
+  await loadLoginConfig();
   const token = sessionStorage.getItem('studentToken');
   if (!token) {
-    applySavedPreference();
     showLogin();
     return;
   }
@@ -563,6 +641,10 @@ function showDashboard(student) {
   // ===== Login Method Box =====
   renderLoginMethodBox(student);
 
+  // إظهار زر النتيجة فقط لو الأدمن فعّل إظهار النتائج
+  const resBtn = document.getElementById('dashResultBtn');
+  if (resBtn) resBtn.style.display = loginConfig.results_published ? 'block' : 'none';
+
   // حفظ التفضيل في localStorage
   localStorage.setItem('studentPrefLogin', student.login_method || 'national_id');
 
@@ -578,6 +660,7 @@ function renderLoginMethodBox(student) {
   const box = document.getElementById('loginMethodBox');
   const method = student.login_method || 'national_id';
   const hasPw = student.has_password;
+  const allowChange = loginConfig.allow_password_change !== false;
 
   if (method === 'password' && hasPw) {
     // ===== الحالة: يملك كلمة سر =====
@@ -585,8 +668,9 @@ function renderLoginMethodBox(student) {
     box.innerHTML = `
       <div class="info-text">
         🔑 <strong>الدخول بكلمة السر</strong>
-        <span class="small-note">لإعادة التعيين أو العودة للرقم القومي، تواصل مع الإدارة</span>
+        <span class="small-note">${allowChange ? 'يمكنك تغيير كلمة السر في أي وقت من هنا' : 'لإعادة التعيين أو العودة للرقم القومي، تواصل مع الإدارة'}</span>
       </div>
+      ${allowChange ? '<button onclick="openPasswordModal(true)">🔄 تغيير كلمة السر</button>' : ''}
     `;
   } else {
     // ===== الحالة: لا يملك كلمة سر (دخول بالرقم القومي) =====
@@ -594,9 +678,9 @@ function renderLoginMethodBox(student) {
     box.innerHTML = `
       <div class="info-text">
         🆔 <strong>الدخول بالرقم القومي</strong>
-        <span class="small-note">يمكنك إنشاء كلمة سر لدخول أسرع وأكثر خصوصية</span>
+        <span class="small-note">${allowChange ? 'يمكنك إنشاء كلمة سر لدخول أسرع وأكثر خصوصية' : 'طريقة الدخول مُدارة بواسطة إدارة المدرسة'}</span>
       </div>
-      <button onclick="openPasswordModal()">إنشاء كلمة سر</button>
+      ${allowChange ? '<button onclick="openPasswordModal(false)">إنشاء كلمة سر</button>' : ''}
     `;
   }
 }
@@ -632,14 +716,16 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   err.classList.remove('show');
 
   // 2) تحقق الحقول الفارغة
-  if (!code || !cred) {
-    err.textContent = '❌ يرجى إدخال كود الطالب والبيانات المطلوبة';
+  const mode = loginConfig.login_mode || 'code_auto';
+  const isSingleField = (mode === 'code_only' || mode === 'nid_only' || mode === 'seat_only');
+  if (!code || (!isSingleField && !cred)) {
+    err.textContent = '❌ يرجى إدخال بيانات الدخول المطلوبة';
     err.classList.add('show');
     return;
   }
 
   // 3) تحقق الرقم القومي (فقط في وضع الرقم القومي)
-  if (credLabel === 'الرقم القومي' || credLabel === 'رقم قومي') {
+  if (!isSingleField && (credLabel === 'الرقم القومي' || credLabel === 'رقم قومي')) {
     if (cred.length === 14 && /^\d+$/.test(cred)) {
       if (typeof Validation !== 'undefined') {
         const check = Validation.egyptianNationalId(cred);
@@ -650,7 +736,6 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
         }
       }
     }
-    // إذا لم يكن 14 رقماً، الخادم سيتكفل بالرفض
   }
 
   // 4) تعطيل الزر وتغيير النص
@@ -716,8 +801,18 @@ function togglePasswordField(id, btn) {
 }
 
 // ===== Password Modal =====
-function openPasswordModal() {
+function openPasswordModal(isChange) {
   if (!currentStudent) return;
+  const changing = !!isChange || !!currentStudent.has_password;
+  const titleEl = document.getElementById('pwModalTitle');
+  const descEl = document.getElementById('pwModalDesc');
+  const btnEl = document.getElementById('pwSaveBtn');
+  if (titleEl) titleEl.textContent = changing ? 'تغيير كلمة السر' : 'إنشاء كلمة سر';
+  if (descEl) descEl.textContent = changing ? 'أدخل كلمة السر الجديدة لحسابك (6 أحرف على الأقل)' : 'ستُستخدم للدخول بدلاً من الرقم القومي في المرات القادمة';
+  if (btnEl) {
+    btnEl.disabled = false;
+    btnEl.textContent = changing ? '💾 تحديث كلمة السر' : '💾 إنشاء كلمة السر';
+  }
   document.getElementById('newPassword').value = '';
   document.getElementById('confirmPassword').value = '';
   document.getElementById('newPassword').type = 'password';
