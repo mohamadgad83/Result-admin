@@ -1,0 +1,19 @@
+{
+  "name": "بوابة مدرسة دشنا الثانوية — النظام المدرسي الشامل",
+  "short_name": "دشنا الثانوية",
+  "description": "منظومة الخدمات الطلابية والرصد والكنترول واللجان لمدرسة دشنا الثانوية المشتركة",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#0f766e",
+  "theme_color": "#0f766e",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230f766e'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-size='104'%3E%F0%9F%8E%93%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

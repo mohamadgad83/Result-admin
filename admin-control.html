@@ -85,8 +85,9 @@ td.name{text-align:right;font-weight:700}
       <button class="btn ghost sm" onclick="openQuickStudentModal()">🔍 بحث طالب</button>
       <button class="btn ghost sm" onclick="openExamLogisticsModal()">🪪 اللجان وكارنيهات الجلوس</button>
       <a href="admin-committees.html" class="btn ghost sm admin-only">🏛️ منظومة اللجان v7.1</a>
+      <a href="admin-print-system.html" class="btn ghost sm admin-only">🖨️ الطباعة والسلوك</a>
+      <a href="admin-school-ops.html" class="btn ghost sm admin-only">🏫 شئون المدرسة والتابلت</a>
       <button class="btn ghost sm" onclick="openWhatsAppCenterModal()">💬 واتساب أولياء الأمور</button>
-      <button class="btn ghost sm" onclick="printClassRosters()">🖨️ كشف المناداة</button>
       <a href="admin-dashboard.html" class="btn ghost sm admin-only">📊 لوحة الطلاب</a>
       <a href="teacher-portal.html" class="btn ghost sm">📘 بوابة المعلم</a>
       <button class="btn ghost sm" onclick="boot()">🔄 تحديث</button>
@@ -158,8 +159,11 @@ td.name{text-align:right;font-weight:700}
           <h3 style="margin:0;color:var(--pri)">⚖️ شروط النجاح المرنة وتصدير الشهادات</h3>
           <div class="row">
             <select class="select" id="resGrade"><option value="">كل الصفوف</option></select>
+            <button class="btn warn sm admin-only" onclick="openGraceMarksModal()">⚖️ محرك الرأفة الذكية</button>
             <button class="btn ok sm" onclick="printBatchCerts()">🖨️ طباعة الشهادات الجماعية</button>
             <button class="btn ghost sm" onclick="exportOfficialExcel()">📎 تصدير Excel للنتيجة الرسمية</button>
+            <button class="btn ghost sm admin-only" onclick="downloadFullBackupExcel()">🛡️ نسخة احتياطية شاملة</button>
+            <button class="btn err sm admin-only" onclick="openYearRolloverModal()">🔄 ترحيل العام الدراسي</button>
           </div>
         </div>
         <div class="grid2 admin-only">
@@ -441,7 +445,7 @@ $('ctrlLoginForm').onsubmit = async e => {
   e.preventDefault();
   $('ctrlLoginErr').classList.add('hidden'); $('ctrlLoginBtn').disabled = true;
   try {
-    const { data, error } = await SB.rpc('grading_login', { p_username: $('cuIn').value.trim(), p_password: $('cpIn').value, p_role: 'control' });
+    const { data, error } = await SB.rpc('grading_login', { p_username: $('cuIn').value.trim(), p_password: $('cpIn').value, p_role: 'control_or_sup' });
     if (error) throw error;
     if (!data?.ok) throw new Error(data?.message || 'بيانات غير صحيحة');
     st.ctrlToken = data.token;
@@ -466,9 +470,18 @@ async function boot() {
     if (error) throw error;
     st.boot = data; st.role = data.actor.role;
     $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden');
-    const isAdmin = st.role === 'admin';
+    const isAdmin = st.role === 'admin', isSup = st.role === 'supervisor';
     document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin));
-    $('roleBadge').textContent = isAdmin ? 'مدير المدرسة' : ('🎯 كنترول: ' + data.actor.name);
+    if (isSup) {
+      const scLbl = [data.actor.scope_subject, data.actor.scope_grade].filter(Boolean).join(' — ');
+      $('roleBadge').textContent = '👁️ مشرف: ' + data.actor.name + (scLbl ? ` (${scLbl})` : '');
+      // المشرف يرى تبويب الأوائل والإحصائيات + متابعة إنجاز المعلمين فقط
+      const tabT = document.querySelector('#navTabs [data-tab="teachers"]');
+      if (tabT) tabT.classList.remove('hidden');
+      $('tab-teachers').classList.remove('hidden');
+    } else {
+      $('roleBadge').textContent = isAdmin ? 'مدير المدرسة' : ('🎯 كنترول: ' + data.actor.name);
+    }
     $('topTitle').textContent = data.settings.school_name || 'الكنترول المدرسي';
     fillSelectors();
     renderSettingsUI();
@@ -927,8 +940,18 @@ async function toggleUser(id, el) { const { error } = await SB.from('grading_use
 async function delUser(id, nm) { if (!confirm('حذف ' + nm + '؟')) return; await SB.from('grading_users').delete().eq('id', id); notify('تم الحذف ✓','success'); loadUsersAndAssigns(); }
 async function delAssign(id) { if (!confirm('إلغاء الإسناد؟')) return; await SB.from('grading_assignments').delete().eq('id', id); loadUsersAndAssigns(); }
 function openAddUserModal() {
-  modal('➕ إضافة معلم / عضو كنترول', '<div class="field"><label>الاسم</label><input class="input" id="nuN"></div><div class="field"><label>اسم المستخدم</label><input class="input" id="nuU" dir="ltr"></div><div class="field"><label>كلمة المرور</label><input class="input" id="nuP" dir="ltr"></div><div class="field"><label>الصلاحية</label><select class="select" id="nuR"><option value="teacher">معلم</option><option value="control">🎯 عضو كنترول</option></select></div><div class="field"><label>رقم الهاتف (اختياري)</label><input class="input" id="nuPh" dir="ltr"></div>', [
-    { text: '💾 حفظ', cls: 'ok', onClick: async (c, b) => { b.disabled = true; const { error } = await SB.rpc('admin_create_grading_user', { p_username: $('nuU').value, p_full_name: $('nuN').value, p_password: $('nuP').value, p_role: $('nuR').value, p_phone: $('nuPh').value }); b.disabled = false; if (error) return notify(error.message, 'error'); c(); notify('تمت الإضافة ✓','success'); loadUsersAndAssigns(); } },
+  const gs = st.boot?.grades_list || [], subs = [...new Set((st.boot?.subjects||[]).map(x=>x.subject))];
+  modal('➕ إضافة معلم / عضو كنترول / مشرف',
+    `<div class="field"><label>الاسم</label><input class="input" id="nuN"></div>
+     <div class="field"><label>اسم المستخدم</label><input class="input" id="nuU" dir="ltr"></div>
+     <div class="field"><label>كلمة المرور</label><input class="input" id="nuP" dir="ltr"></div>
+     <div class="field"><label>الصلاحية</label><select class="select" id="nuR" onchange="document.getElementById('supScopeBox').style.display=this.value==='supervisor'?'grid':'none'"><option value="teacher">معلم</option><option value="control">🎯 عضو كنترول</option><option value="supervisor">👁️ مشرف مادة / وكيل صف</option></select></div>
+     <div id="supScopeBox" class="grid2" style="display:none;gap:8px;background:#f8fafc;padding:8px;border-radius:10px;margin-bottom:10px">
+       <div class="field"><label>المادة المشرف عليها (اختياري)</label><select class="select" id="nuSub"><option value="">كل المواد</option>${subs.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select></div>
+       <div class="field"><label>الصف المشرف عليه (اختياري)</label><select class="select" id="nuGrd"><option value="">كل الصفوف</option>${gs.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div>
+     </div>
+     <div class="field"><label>رقم الهاتف (اختياري)</label><input class="input" id="nuPh" dir="ltr"></div>`, [
+    { text: '💾 حفظ', cls: 'ok', onClick: async (c, b) => { b.disabled = true; const { error } = await SB.rpc('admin_create_grading_user', { p_username: $('nuU').value, p_full_name: $('nuN').value, p_password: $('nuP').value, p_role: $('nuR').value, p_phone: $('nuPh').value, p_scope_subject: $('nuSub')?.value || '', p_scope_grade: $('nuGrd')?.value || '' }); b.disabled = false; if (error) return notify(error.message, 'error'); c(); notify('تمت الإضافة ✓','success'); loadUsersAndAssigns(); } },
     { text: 'إلغاء', cls: 'ghost' }
   ]);
 }
@@ -1504,6 +1527,10 @@ async function loadTeacherProgress() {
     const { data, error } = await SB.rpc('control_get_teacher_progress', { p_token: st.ctrlToken, p_period: p });
     if (error) throw error;
     _tpRows = data.rows || [];
+    if (st.role === 'supervisor' && st.boot?.actor) {
+      const ss = st.boot.actor.scope_subject, sg = st.boot.actor.scope_grade;
+      _tpRows = _tpRows.filter(r => (!ss || r.subject === ss) && (!sg || r.grade === sg));
+    }
     const done = _tpRows.filter(r => r.pct >= 100).length;
     const part = _tpRows.filter(r => r.pct > 0 && r.pct < 100).length;
     const none = _tpRows.filter(r => r.pct === 0).length;
@@ -1860,6 +1887,141 @@ async function openWhatsAppCenterModal() {
     };
     $('waTpl').onchange = renderWa; $('waCls').onchange = renderWa; $('waQ').oninput = renderWa; $('waCustomTxt').oninput = renderWa;
     renderWa();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+// ===== 11) محرك درجات الرأفة الذكية + النسخ الاحتياطي الشامل + ترحيل العام الدراسي =====
+async function openGraceMarksModal() {
+  const gs = st.boot?.grades_list || ['الأول'];
+  modal('⚖️ محرك درجات الرأفة الذكية (Grace Marks Engine)',
+    `<div class="alert warn" style="font-size:12.5px">يحلل تلقائياً طلاب الحافة القابلين للإنقاذ بالرأفة ويعرض لك <b>تقرير مستحقي الرأفة بالكامل قبل الاعتماد</b> — ولا تُضاف الرأفة للغائبين عن الامتحان النظري.</div>
+     <div class="grid2" style="gap:8px;margin-bottom:10px">
+       <div class="field"><label>الصف</label><select class="select" id="gmGrade">${gs.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div>
+       <div class="field"><label>الترم المستهدف للرأفة</label><select class="select" id="gmTerm"><option value="T1">الترم الأول (T1)</option><option value="T2">الترم الثاني (T2)</option></select></div>
+       <div class="field"><label>سقف الرأفة للمادة الواحدة (درجة)</label><input class="input" type="number" id="gmMaxSub" value="5" min="1" max="20"></div>
+       <div class="field"><label>السقف الإجمالي للرأفة للطالب (درجة)</label><input class="input" type="number" id="gmMaxTot" value="10" min="1" max="30"></div>
+       <div class="field"><label>أقصى عدد مواد للإنقاذ</label><input class="input" type="number" id="gmMaxCnt" value="2" min="1" max="5"></div>
+       <div class="field" style="display:flex;align-items:flex-end"><button class="btn sm" id="gmCalcBtn" style="width:100%;justify-content:center">🔍 حساب مستحقي الرأفة</button></div>
+     </div>
+     <div id="gmOut" style="max-height:42vh;overflow:auto"><div style="text-align:center;padding:16px;color:var(--muted)">اضغط "🔍 حساب مستحقي الرأفة" لعرض المعاينة</div></div>`,
+    [
+      { text: '📤 تصدير Excel', cls: 'ghost', onClick: () => {
+        if (!window._gmGrants?.length) return notify('احسب مستحقي الرأفة أولاً', 'warning');
+        const hdr = ['الكود', 'الجلوس', 'اسم الطالب', 'الفصل', 'المادة', 'الدرجة قبل الرأفة', 'درجات الرأفة (+)', 'الدرجة بعد الرأفة'];
+        Excel.download([hdr, ...window._gmGrants.map(g => [g.code, g.seat_no, g.student_name, g.class_name, g.subject, g.old_total, g.add_marks, g.new_total])], 'تقرير_مستحقي_الرأفة.xlsx', 'الرأفة');
+      }},
+      { text: '✅ اعتماد وتطبيق الرأفة', cls: 'ok', onClick: async (c, b) => {
+        if (!window._gmGrants?.length) return notify('لا يوجد مستحقون للرأفة للاعتماد', 'warning');
+        if (!confirm(`تأكيد اعتماد درجات الرأفة لـ ${window._gmGrants.length} حالة مادة وتسجيلها في سجل التدقيق؟`)) return;
+        b.disabled = true;
+        const { data, error } = await SB.rpc('admin_apply_grace_marks', { p_term: $('gmTerm').value, p_grants: window._gmGrants });
+        b.disabled = false;
+        if (error) return notify(error.message, 'error');
+        c(); st.computed = null; notify(`✅ تم اعتماد وتطبيق درجات الرأفة لـ ${data.applied} حالة بنجاح!`, 'success');
+      }},
+      { text: 'إغلاق', cls: 'ghost' }
+    ]
+  );
+
+  $('gmCalcBtn').onclick = async () => {
+    $('gmOut').innerHTML = '<div style="text-align:center;padding:16px">⏳ جاري فحص طلاب الحافة...</div>';
+    try {
+      const grade = $('gmGrade').value, term = $('gmTerm').value;
+      const maxSub = Number($('gmMaxSub').value) || 5, maxTot = Number($('gmMaxTot').value) || 10, maxCnt = Number($('gmMaxCnt').value) || 2;
+      const out = await computeAll(grade, term === 'T2' ? 't2' : 't1');
+      const grants = [];
+      out.results.forEach(r => {
+        if (!r.failed.length || r.failed.length > maxCnt) return;
+        let needSum = 0; const cand = [];
+        let possible = true;
+        for (const f of r.failed) {
+          if (f.reason === 'غياب نظري') { possible = false; break; }
+          const sc = r.subScores[f.subject]; if (!sc || sc.score === '') { possible = false; break; }
+          const subRule = (out.subsByG[r.grade] || []).find(x => x.subject === f.subject) || { eval_max: 70, exam_max: 30, pass_pct: 50 };
+          const passMark = (Number(subRule.eval_max) + Number(subRule.exam_max)) * (Number(subRule.pass_pct) / 100);
+          const diff = Math.ceil((passMark - Number(sc.score)) * 10) / 10;
+          if (diff <= 0 || diff > maxSub) { possible = false; break; }
+          needSum += diff;
+          cand.push({
+            student_id: r.id, code: r.code, seat_no: r.seat_no, student_name: r.name, class_name: r.class_name,
+            subject: f.subject, old_total: Number(sc.score), add_marks: diff, new_total: Math.round((Number(sc.score) + diff) * 10) / 10,
+            new_exam_score: Math.min(r.system === 'منازل' ? (Number(subRule.eval_max)+Number(subRule.exam_max)) : Number(subRule.exam_max), Math.round(((Number(sc.exNum || 0)) + diff) * 10) / 10)
+          });
+        }
+        if (possible && needSum > 0 && needSum <= maxTot) grants.push(...cand);
+      });
+      window._gmGrants = grants;
+      if (!grants.length) { $('gmOut').innerHTML = '<div class="alert ok">لم يُعثر على طلاب حافة ضمن سقف الرأفة المحدد.</div>'; return; }
+      $('gmOut').innerHTML = `<div class="alert ok">تم العثور على <b>${grants.length}</b> حالة مادة قابلة للإنقاذ بالرأفة:</div>
+        <table><thead><tr><th>الكود</th><th>الطالب</th><th>الفصل</th><th>المادة</th><th>قبل</th><th>الرأفة</th><th>بعد</th></tr></thead><tbody>${
+        grants.map(g => `<tr><td>${esc(g.code)}</td><td class="name">${esc(g.student_name)}</td><td>${esc(g.class_name)}</td><td>${esc(g.subject)}</td><td style="color:var(--err)">${g.old_total}</td><td><span class="badge ok">+${g.add_marks}</span></td><td><b>${g.new_total}</b></td></tr>`).join('')
+      }</tbody></table>`;
+    } catch (e) { notify(e.message, 'error'); }
+  };
+}
+
+async function downloadFullBackupExcel() {
+  notify('⏳ جاري تجهيز النسخة الاحتياطية الشاملة...', 'info');
+  try {
+    const [{ data: sd }, { data: us }, { data: asg }, { data: subs }, { data: sets }] = await Promise.all([
+      SB.rpc('control_get_students_export', { p_token: null, p_grade: '' }),
+      SB.from('grading_users').select('username,full_name,role,phone,scope_subject,scope_grade,is_active'),
+      SB.from('grading_assignments').select('teacher_id,subject,grade,class_name,is_active'),
+      SB.from('grading_subjects').select('grade,subject,eval_max,exam_max,pass_pct,in_total'),
+      SB.from('grading_settings').select('key,value')
+    ]);
+    const wb = XLSX.utils.book_new();
+    const stRows = (sd?.students || []).map(s => [s.student_code, s.full_name, s.national_id, s.grade, s.class_name, s.study_system, s.religion, s.second_language, s.gender, s.inclusion ? 'نعم' : 'لا', s.seat_no, s.committee_no, s.secret_t1, s.secret_t2]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['الكود','الاسم','القومي','الصف','الفصل','النظام','الديانة','اللغة2','النوع','دمج','الجلوس','اللجنة','سري1','سري2'], ...stRows]), 'الطلاب');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['المستخدم','الاسم','الدور','الهاتف','مادة الإشراف','صف الإشراف','نشط'], ...(us||[]).map(u=>[u.username,u.full_name,u.role,u.phone,u.scope_subject,u.scope_grade,u.is_active?'نعم':'لا'])]), 'المعلمين');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['المادة','الصف','الفصل','نشط'], ...(asg||[]).map(a=>[a.subject,a.grade,a.class_name,a.is_active?'نعم':'لا'])]), 'الإسنادات');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['الصف','المادة','التقييم','النظري','النجاح%','للمجموع'], ...(subs||[]).map(s=>[s.grade,s.subject,s.eval_max,s.exam_max,s.pass_pct,s.in_total?'نعم':'لا'])]), 'المواد');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['المفتاح','القيمة'], ...(sets||[]).map(s=>[s.key,s.value])]), 'الإعدادات');
+    XLSX.writeFile(wb, `نسخة_احتياطية_شاملة_${new Date().toISOString().slice(0,10)}.xlsx`);
+    notify('✅ تم تحميل النسخة الاحتياطية الشاملة بنجاح!', 'success');
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+async function openYearRolloverModal() {
+  try {
+    const out = await computeAll($('resGrade').value, $('sMode').value);
+    const decisions = out.results.map(r => {
+      let action = 'repeat';
+      if (r.finalStatus.includes('منقول') || r.finalStatus.includes('ناجح')) action = 'promote';
+      else if (r.finalStatus.includes('منازل')) action = 'manazel';
+      return { student_id: r.id, code: r.code, name: r.name, grade: r.grade, finalStatus: r.finalStatus, action };
+    });
+    const pCnt = decisions.filter(d => d.action === 'promote').length;
+    const rCnt = decisions.filter(d => d.action === 'repeat').length;
+    const mCnt = decisions.filter(d => d.action === 'manazel').length;
+
+    modal('🔄 أداة ترحيل العام الدراسي الجديد (Year-End Rollover)',
+      `<div class="alert err">⚠️ إجراء حساس: يُنصح أولاً بالضغط على <b>🛡️ نسخة احتياطية شاملة</b> قبل الترحيل! سيتم حفظ أرشيف كامل للعام المنتهي داخل قاعدة البيانات تلقائياً قبل أي تعديل.</div>
+       <div class="kpis">
+         <div class="kpi"><b style="color:var(--ok)">${pCnt}</b><span>منقول للصف الأعلى</span></div>
+         <div class="kpi"><b style="color:var(--warn)">${rCnt}</b><span>باقٍ للإعادة</span></div>
+         <div class="kpi"><b style="color:var(--err)">${mCnt}</b><span>محول منازل</span></div>
+       </div>
+       <div class="field"><label>اسم العام الدراسي المُؤرشَف</label><input class="input" id="roYr" value="${esc(st.boot?.settings?.academic_year || '2025 / 2026')}"></div>
+       <label class="row" style="gap:6px;margin:8px 0;font-size:13px;cursor:pointer"><input type="checkbox" id="roReset"> تصفير درجات العام المنتهي وأرقام الجلوس واللجان للبدء بعام جديد نظيف</label>
+       <div class="field"><label>للتأكيد اكتب كلمة: <b>ترحيل</b></label><input class="input" id="roConf" placeholder="اكتب كلمة ترحيل هنا"></div>`,
+      [
+        { text: '🔄 تنفيذ الترحيل والأرشفة', cls: 'err', onClick: async (c, b) => {
+          if ($('roConf').value.trim() !== 'ترحيل') return notify('اكتب كلمة "ترحيل" للتأكيد أولاً', 'warning');
+          b.disabled = true;
+          const { data, error } = await SB.rpc('admin_execute_year_rollover', {
+            p_academic_year: $('roYr').value.trim(),
+            p_decisions: decisions,
+            p_reset_grades: $('roReset').checked
+          });
+          b.disabled = false;
+          if (error) return notify(error.message, 'error');
+          c(); notify(`✅ تم الترحيل والأرشفة: نقل ${data.promoted} | إعادة ${data.repeated} | منازل ${data.manazel}`, 'success');
+          boot();
+        }},
+        { text: 'إلغاء', cls: 'ghost' }
+      ]
+    );
   } catch (e) { notify(e.message, 'error'); }
 }
 

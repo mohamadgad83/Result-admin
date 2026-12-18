@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إدارة شئون المدرسة — الغياب والتابلت والإعلانات</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;--pri:#0f766e;--pri2:#115e59;--ok:#16a34a;--warn:#d97706;--err:#dc2626;--info:#2563eb;--r:14px;--sh:0 6px 20px rgba(15,23,42,.06)}
+*{box-sizing:border-box;font-family:'Cairo',Tahoma,sans-serif}
+body{margin:0;background:var(--bg);color:var(--text)}
+.hidden{display:none!important}
+.topbar{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:40}
+.topbar .in{max-width:1360px;margin:auto;padding:10px 18px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.brand{font-weight:800;color:var(--pri);font-size:17px}
+.spacer{flex:1}
+.wrap{max-width:1360px;margin:auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:18px;margin-bottom:14px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;background:#fff;padding:8px;border-radius:14px;border:1px solid var(--line);margin-bottom:16px;box-shadow:var(--sh)}
+.tab{flex:1;min-width:160px;border:0;background:transparent;padding:10px 12px;border-radius:10px;font-weight:700;color:var(--muted);cursor:pointer;font-size:13.5px}
+.tab.active{background:var(--pri);color:#fff}
+.btn{background:var(--pri);color:#fff;border:0;padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.btn:hover{background:var(--pri2)}.btn.ok{background:var(--ok)}.btn.warn{background:var(--warn)}.btn.err{background:var(--err)}.btn.ghost{background:#f1f5f9;color:var(--text)}
+.btn.sm{padding:6px 10px;font-size:12px}
+.input,.select,textarea{padding:8px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;outline:none;background:#fff}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:12px 0}
+.kpi{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+.kpi b{font-size:24px;display:block;color:var(--pri)}.kpi span{font-size:12px;color:var(--muted)}
+.tbl-wrap{overflow:auto;max-height:58vh;border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:center}
+th{background:#f8fafc;position:sticky;top:0;z-index:2;font-weight:800}
+td.name{text-align:right;font-weight:700}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700}
+.badge.ok{background:#dcfce7;color:#166534}.badge.warn{background:#fef3c7;color:#92400e}.badge.err{background:#fee2e2;color:#991b1b}.badge.info{background:#dbeafe;color:#1e40af}
+.field{margin-bottom:10px}.field label{display:block;font-weight:700;font-size:12.5px;margin-bottom:4px}.field .input,.field .select,.field textarea{width:100%}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="in">
+    <div class="brand">🏫 إدارة شئون المدرسة (الغياب • التابلت وSprix • الإعلانات)</div>
+    <div class="spacer"></div>
+    <a href="admin-control.html" class="btn ghost sm">🎯 الكنترول</a>
+    <a href="admin-committees.html" class="btn ghost sm">🏛️ اللجان</a>
+    <a href="admin-print-system.html" class="btn ghost sm">🖨️ الطباعة</a>
+    <a href="admin-dashboard.html" class="btn ghost sm">📊 لوحة الأدمن</a>
+    <button class="btn err sm" onclick="Auth.adminLogout()">خروج</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <nav class="tabs" id="opsTabs">
+    <button class="tab active" data-tab="att">📅 الغياب اليومي وإنذارات 85%</button>
+    <button class="tab" data-tab="tab">📱 مركز التابلت ومنصة Sprix</button>
+    <button class="tab" data-tab="ann">📢 إعلانات وجداول المدرسة (للطلاب)</button>
+  </nav>
+
+  <!-- 1. الغياب اليومي وإنذارات 85% -->
+  <section id="tab-att">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <div>
+          <h3 style="margin:0;color:var(--pri)">📅 تسجيل الغياب اليومي ومتابعة الإنذارات</h3>
+          <div style="font-size:12.5px;color:var(--muted)">اختر التاريخ والفصل لتسجيل الغياب بضغطة واحدة، مع حساب تلقائي لأيام الغياب المتراكمة وإصدار إنذار رسمي أو رسالة واتساب لولي الأمر</div>
+        </div>
+        <div class="row">
+          <button class="btn ghost sm" onclick="exportAttendanceExcel()">📤 تصدير سجل الغياب Excel</button>
+          <button class="btn ok sm" onclick="saveDailyAttendance()">💾 حفظ غياب اليوم</button>
+        </div>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <input type="date" class="input" id="attDate">
+        <select class="select" id="attClass" onchange="loadAttendanceClass()"><option value="">اختر الفصل...</option></select>
+        <input class="input" id="attWarnDays" type="number" value="15" style="width:130px" title="حد الإنذار بالأيام" placeholder="حد الإنذار">
+        <span style="font-size:12px;color:var(--muted)">يوم للإنذار</span>
+        <button class="btn sm" onclick="loadAttendanceClass()">📋 تحميل الفصل</button>
+      </div>
+      <div class="kpis" id="attKpis"></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>م</th><th>الكود</th><th>اسم الطالب</th><th>حالة اليوم</th><th>إجمالي أيام الغياب</th><th>حالة الإنذار</th><th>إجراء</th></tr></thead>
+          <tbody id="attBody"><tr><td colspan="7" style="color:var(--muted);padding:20px">اختر الفصل لتسجيل الغياب اليومي</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. مركز التابلت ومنصة Sprix -->
+  <section id="tab-tab" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <div>
+          <h3 style="margin:0;color:var(--pri)">📱 مركز منظومة التابلت وحسابات Sprix</h3>
+          <div style="font-size:12.5px;color:var(--muted)">يقرأ بيانات IMEI و S/N و Sprix المسجلة فعلياً لطلابك، ويحصر الطلاب غير المسجلين لبيانات التابلت، مع طباعة إقرار استلام وتصدير Excel</div>
+        </div>
+        <div class="row">
+          <button class="btn ghost sm" onclick="loadTabletHub()">🔄 تحديث</button>
+          <button class="btn ok sm" onclick="exportTabletExcel()">📤 تصدير Excel</button>
+        </div>
+      </div>
+      <div class="kpis" id="tabKpis"></div>
+      <div class="row" style="margin-bottom:10px">
+        <input class="input" id="tabQ" style="flex:1;min-width:220px" placeholder="🔍 ابحث بالاسم أو الكود أو IMEI أو السيريال S/N..." oninput="renderTabletTable()">
+        <select class="select" id="tabCls" onchange="renderTabletTable()"><option value="">كل الفصول</option></select>
+        <select class="select" id="tabFlt" onchange="renderTabletTable()">
+          <option value="">الكل</option>
+          <option value="has_imei">مسجل بيانات التابلت (IMEI)</option>
+          <option value="no_imei">لم يسجل بيانات التابلت بعد</option>
+          <option value="no_sprix">بدون حساب Sprix</option>
+        </select>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>م</th><th>الكود</th><th>اسم الطالب</th><th>الفصل</th><th>IMEI</th><th>السيريال S/N</th><th>مستخدم Sprix</th><th>كلمة سر Sprix</th><th>طباعة إقرار</th></tr></thead>
+          <tbody id="tabBody"><tr><td colspan="9" style="color:var(--muted);padding:20px">جاري التحميل...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. إعلانات وجداول المدرسة -->
+  <section id="tab-ann" class="hidden">
+    <div class="card">
+      <h3 style="margin:0 0 10px;color:var(--pri)">📢 نشر إعلان أو جدول جديد في الصفحة الرئيسية للطلاب (index.html)</h3>
+      <div class="grid2">
+        <div class="field"><label>عنوان الإعلان</label><input class="input" id="annTitle" placeholder="مثال: جدول امتحانات الفصل الدراسي الأول"></div>
+        <div class="field"><label>التصنيف</label><select class="select" id="annCat"><option value="news">📰 خبر مدرسي</option><option value="exam">📅 جدول امتحانات</option><option value="urgent">🚨 تنبيه عاجل</option></select></div>
+      </div>
+      <div class="field"><label>تفاصيل الإعلان</label><textarea id="annBody" rows="3" placeholder="اكتب نص الإعلان أو رابط الجدول..."></textarea></div>
+      <button class="btn ok sm" onclick="addAnnouncement()">➕ نشر الإعلان للطلاب</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 10px;color:var(--pri)">📋 الإعلانات الحالية</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>العنوان</th><th>التصنيف</th><th>التفاصيل</th><th>ظاهر للطلاب</th><th>حذف</th></tr></thead>
+          <tbody id="annList"><tr><td colspan="5" style="color:var(--muted)">جاري التحميل...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="lib/supabase.js"></script>
+<script src="lib/auth.js"></script>
+<script src="lib/toast.js"></script>
+<script src="lib/escape.js"></script>
+<script src="lib/excel.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+const notify = (m, t = 'info') => { if (window.Toast) Toast.show(m, t); else alert(m); };
+
+let allStudents = [], tabletRows = [], attCounts = new Map(), attTodayMap = new Map(), schoolName = 'مدرسة دشنا الثانوية المشتركة';
+
+$('opsTabs').onclick = e => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  document.querySelectorAll('#opsTabs .tab').forEach(x => x.classList.toggle('active', x === b));
+  ['att', 'tab', 'ann'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+  if (b.dataset.tab === 'tab' && !tabletRows.length) loadTabletHub();
+  if (b.dataset.tab === 'ann') loadAnnouncements();
+};
+
+function normEgPhone(raw) {
+  let d = String(raw || '').replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x0660)).replace(/\D/g, '');
+  if (d.startsWith('0020')) d = d.slice(2);
+  if (d.startsWith('01') && d.length === 11) d = '2' + d;
+  else if (d.startsWith('1') && d.length === 10) d = '20' + d;
+  return d.length >= 11 ? d : '';
+}
+
+// ===== 1) الغياب اليومي =====
+async function loadAttendanceClass() {
+  const cls = $('attClass').value, dt = $('attDate').value;
+  if (!cls || !dt) return;
+  const studs = allStudents.filter(s => s.class_name === cls);
+  const ids = studs.map(s => s.id);
+  const [{ data: allRecs }, { data: dayRecs }] = await Promise.all([
+    SB.from('attendance_records').select('student_id,status').in('student_id', ids),
+    SB.from('attendance_records').select('student_id,status,note').in('student_id', ids).eq('att_date', dt)
+  ]);
+  attCounts = new Map();
+  (allRecs || []).forEach(r => { if (r.status === 'absent') attCounts.set(r.student_id, (attCounts.get(r.student_id) || 0) + 1); });
+  attTodayMap = new Map((dayRecs || []).map(r => [r.student_id, r.status]));
+
+  const warnLimit = Number($('attWarnDays').value) || 15;
+  let absToday = 0, warned = 0;
+  $('attBody').innerHTML = studs.map((s, i) => {
+    const st = attTodayMap.get(s.id) || 'present';
+    if (st === 'absent') absToday++;
+    const totAbs = attCounts.get(s.id) || 0;
+    if (totAbs >= warnLimit) warned++;
+    const warnBadge = totAbs >= warnLimit ? '<span class="badge err">⚠️ يستحق إنذار</span>' : (totAbs >= Math.floor(warnLimit * 0.7) ? '<span class="badge warn">قريب من الإنذار</span>' : '<span class="badge ok">منتظم</span>');
+    return `<tr data-sid="${s.id}"><td>${i+1}</td><td>${esc(s.student_code)}</td><td class="name">${esc(s.full_name)}</td>
+      <td><select class="select att-st" data-sid="${s.id}" style="padding:4px 8px;font-size:12px">
+        <option value="present" ${st==='present'?'selected':''}>✅ حاضر</option>
+        <option value="absent" ${st==='absent'?'selected':''}>❌ غائب</option>
+        <option value="excused" ${st==='excused'?'selected':''}>📄 غياب بعذر</option>
+        <option value="late" ${st==='late'?'selected':''}>⏰ متأخر</option>
+      </select></td>
+      <td><b>${totAbs}</b> يوم</td><td>${warnBadge}</td>
+      <td><button class="btn ghost sm" onclick="printAbsenceWarning('${esc(s.full_name)}','${esc(s.class_name)}',${totAbs})">🖨️ إنذار</button></td></tr>`;
+  }).join('') || '<tr><td colspan="7">لا يوجد طلاب في هذا الفصل</td></tr>';
+
+  $('attKpis').innerHTML = `
+    <div class="kpi"><b>${studs.length}</b><span>إجمالي الفصل</span></div>
+    <div class="kpi"><b style="color:var(--ok)">${studs.length - absToday}</b><span>حاضر اليوم</span></div>
+    <div class="kpi"><b style="color:var(--err)">${absToday}</b><span>غائب اليوم</span></div>
+    <div class="kpi"><b style="color:var(--warn)">${warned}</b><span>يستحقون إنذاراً (≥ ${warnLimit} يوم)</span></div>`;
+}
+
+async function saveDailyAttendance() {
+  const dt = $('attDate').value;
+  const rows = [...document.querySelectorAll('#attBody .att-st')];
+  if (!rows.length) return notify('حمّل الفصل أولاً', 'warning');
+  const toUpsert = [], toDelete = [];
+  rows.forEach(sel => {
+    if (sel.value === 'present') toDelete.push(sel.dataset.sid);
+    else toUpsert.push({ student_id: sel.dataset.sid, att_date: dt, status: sel.value, recorded_by: 'admin' });
+  });
+  try {
+    if (toDelete.length) await SB.from('attendance_records').delete().eq('att_date', dt).in('student_id', toDelete);
+    if (toUpsert.length) {
+      const { error } = await SB.from('attendance_records').upsert(toUpsert, { onConflict: 'student_id,att_date' });
+      if (error) throw error;
+    }
+    notify(`✅ تم حفظ حضور وغياب يوم ${dt} بنجاح`, 'success');
+    loadAttendanceClass();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+function printAbsenceWarning(name, cls, days) {
+  const w = window.open('', '_blank');
+  w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>إنذار غياب</title><style>body{font-family:Tahoma;padding:20mm;line-height:2}@page{size:A4;margin:15mm}.box{border:2px solid #0f766e;border-radius:12px;padding:24px}h2{text-align:center;color:#dc2626}.sg{display:flex;justify-content:space-between;margin-top:40px;font-weight:700}</style></head><body><div class="box"><div style="font-weight:700;color:#0f766e">${esc(schoolName)} — شئون الطلبة</div><h2>⚠️ إنذار غياب رسمي لولي الأمر</h2><p>السيد ولي أمر الطالب / الطالبة: <b>${esc(name)}</b> — الفصل: <b>${esc(cls)}</b><br>تحية طيبة وبعد،،<br>نحيط سيادتكم علماً بأن نجلكم قد تغيب عن المدرسة لمدة <b>(${days}) يوماً</b> بدون عذر مقبول، وننبه سيادتكم بضرورة الالتزام بالحضور حتى لا يتجاوز نسبة الغياب القانونية (15%) مما يعرضه للفصل وفقاً للوائح وزارة التربية والتعليم.<br>نرجو سرعة الحضور لإدارة المدرسة للأهمية.</p><div class="sg"><span>شئون الطلبة: ................</span><span>مدير المدرسة: ................</span></div></div></body></html>`);
+  w.document.close(); w.print();
+}
+
+async function exportAttendanceExcel() {
+  const { data, error } = await SB.from('attendance_records').select('att_date,status,student_id').order('att_date', { ascending: false }).limit(5000);
+  if (error) return notify(error.message, 'error');
+  const byId = new Map(allStudents.map(s => [s.id, s]));
+  const rows = (data || []).map(r => { const s = byId.get(r.student_id) || {}; return [r.att_date, s.student_code || '', s.full_name || '', s.class_name || '', r.status === 'absent' ? 'غائب' : (r.status === 'excused' ? 'بعذر' : 'متأخر')]; });
+  Excel.download([['التاريخ', 'الكود', 'اسم الطالب', 'الفصل', 'الحالة'], ...rows], `سجل_الغياب_${new Date().toISOString().slice(0,10)}.xlsx`, 'الغياب');
+  notify('تم تصدير سجل الغياب ✓', 'success');
+}
+
+// ===== 2) مركز التابلت و Sprix =====
+async function loadTabletHub() {
+  try {
+    const { data, error } = await SB.rpc('admin_get_tablet_sprix_report', { p_grade: '' });
+    if (error) throw error;
+    tabletRows = data.students || [];
+    const withImei = tabletRows.filter(s => s.imei).length;
+    const withSprix = tabletRows.filter(s => s.sprix_user).length;
+    $('tabKpis').innerHTML = `
+      <div class="kpi"><b>${tabletRows.length}</b><span>إجمالي الطلاب</span></div>
+      <div class="kpi"><b style="color:var(--ok)">${withImei}</b><span>مسجلين IMEI التابلت</span></div>
+      <div class="kpi"><b style="color:var(--err)">${tabletRows.length - withImei}</b><span>لم يسجلوا التابلت بعد</span></div>
+      <div class="kpi"><b style="color:var(--info)">${withSprix}</b><span>لديهم حساب Sprix</span></div>`;
+    const cls = [...new Set(tabletRows.map(s => s.class_name).filter(Boolean))].sort();
+    $('tabCls').innerHTML = '<option value="">كل الفصول</option>' + cls.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    renderTabletTable();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+function renderTabletTable() {
+  const q = $('tabQ').value.trim().toLowerCase(), cls = $('tabCls').value, flt = $('tabFlt').value;
+  const list = tabletRows.filter(s => {
+    if (cls && s.class_name !== cls) return false;
+    if (flt === 'has_imei' && !s.imei) return false;
+    if (flt === 'no_imei' && s.imei) return false;
+    if (flt === 'no_sprix' && s.sprix_user) return false;
+    if (q && !`${s.full_name} ${s.student_code} ${s.imei} ${s.serial} ${s.sprix_user}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  $('tabBody').innerHTML = list.slice(0, 250).map((s, i) => `<tr>
+    <td>${i+1}</td><td>${esc(s.student_code)}</td><td class="name">${esc(s.full_name)}</td><td><b>${esc(s.class_name||'—')}</b></td>
+    <td dir="ltr">${s.imei ? esc(s.imei) : '<span class="badge err">غير مسجل</span>'}</td>
+    <td dir="ltr">${esc(s.serial || '—')}</td>
+    <td dir="ltr">${esc(s.sprix_user || '—')}</td>
+    <td dir="ltr"><code>${esc(s.sprix_pass || '—')}</code></td>
+    <td><button class="btn ghost sm" onclick='printTabletReceipt(${JSON.stringify(s)})'>🖨️ إقرار</button></td>
+  </tr>`).join('') || '<tr><td colspan="9">لا توجد نتائج</td></tr>';
+}
+
+function printTabletReceipt(s) {
+  const w = window.open('', '_blank');
+  w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>إقرار استلام تابلت</title><style>body{font-family:Tahoma;padding:18mm;line-height:2}@page{size:A4;margin:15mm}.box{border:2px solid #0f766e;border-radius:12px;padding:24px}h2{text-align:center;color:#0f766e}.sg{display:flex;justify-content:space-between;margin-top:40px;font-weight:700}</style></head><body><div class="box"><div style="font-weight:700;color:#0f766e">${esc(schoolName)} — منظومة التابلت</div><h2>📱 إقرار استلام جهاز التابلت المدرسي وبيانات Sprix</h2><p>أقر أنا ولي أمر الطالب/ة: <b>${esc(s.full_name)}</b> — كود الطالب: <b>${esc(s.student_code)}</b> — فصل: <b>${esc(s.class_name)}</b><br>بأنني استلمت جهاز التابلت المدرسي بالبيانات التالية:<br>• رقم المصنع (IMEI): <b dir="ltr">${esc(s.imei || '........................')}</b><br>• الرقم التسلسلي (S/N): <b dir="ltr">${esc(s.serial || '........................')}</b><br>• اسم مستخدم منصة Sprix: <b dir="ltr">${esc(s.sprix_user || '—')}</b> | كلمة السر: <b dir="ltr">${esc(s.sprix_pass || '—')}</b><br>وأتعهد بالمحافظة عليه واستخدامه للأغراض التعليمية فقط.</p><div class="sg"><span>توقيع ولي الأمر: ................</span><span>منسق التابلت (IT): ................</span><span>مدير المدرسة: ................</span></div></div></body></html>`);
+  w.document.close(); w.print();
+}
+
+function exportTabletExcel() {
+  const hdr = ['كود الطالب', 'اسم الطالب', 'الفصل', 'IMEI', 'السيريال S/N', 'مستخدم Sprix', 'كلمة سر Sprix', 'موبايل ولي الأمر'];
+  Excel.download([hdr, ...tabletRows.map(s => [s.student_code, s.full_name, s.class_name, s.imei, s.serial, s.sprix_user, s.sprix_pass, s.parent_phone])], `منظومة_التابلت_Sprix_${new Date().toISOString().slice(0,10)}.xlsx`, 'التابلت');
+  notify('تم تصدير شيت التابلت وSprix ✓', 'success');
+}
+
+// ===== 3) إعلانات المدرسة =====
+async function loadAnnouncements() {
+  const { data } = await SB.from('school_announcements').select('*').order('created_at', { ascending: false });
+  const catLbl = { news: '📰 خبر', exam: '📅 جدول امتحان', urgent: '🚨 عاجل' };
+  $('annList').innerHTML = (data || []).map(a => `<tr>
+    <td class="name">${esc(a.title)}</td><td><span class="badge info">${catLbl[a.category] || a.category}</span></td>
+    <td style="text-align:right;max-width:340px">${esc(a.body)}</td>
+    <td><input type="checkbox" ${a.is_active ? 'checked' : ''} onchange="toggleAnn('${a.id}',this.checked)"></td>
+    <td><button class="btn err sm" onclick="delAnn('${a.id}')">🗑️</button></td>
+  </tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">لا توجد إعلانات منشورة بعد</td></tr>';
+}
+
+async function addAnnouncement() {
+  const title = $('annTitle').value.trim(), body = $('annBody').value.trim(), category = $('annCat').value;
+  if (!title) return notify('اكتب عنوان الإعلان أولاً', 'warning');
+  const { error } = await SB.from('school_announcements').insert({ title, body, category, is_active: true });
+  if (error) return notify(error.message, 'error');
+  $('annTitle').value = ''; $('annBody').value = '';
+  notify('✅ تم نشر الإعلان — سيظهر للطلاب في الصفحة الرئيسية', 'success');
+  loadAnnouncements();
+}
+async function toggleAnn(id, val) { await SB.from('school_announcements').update({ is_active: val }).eq('id', id); notify('تم التحديث ✓', 'success'); }
+async function delAnn(id) { if (!confirm('حذف هذا الإعلان؟')) return; await SB.from('school_announcements').delete().eq('id', id); loadAnnouncements(); }
+
+// ===== INIT =====
+(async function init() {
+  const auth = await Auth.requireAdmin();
+  if (!auth) return;
+  $('attDate').valueAsDate = new Date();
+  const [{ data: boot }, { data: sd }] = await Promise.all([
+    SB.rpc('control_get_bootstrap', { p_token: null }),
+    SB.rpc('control_get_students_export', { p_token: null, p_grade: '' })
+  ]);
+  if (boot?.settings?.school_name) schoolName = boot.settings.school_name;
+  allStudents = sd?.students || [];
+  const classes = [...new Set(allStudents.map(s => s.class_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar', { numeric: true }));
+  $('attClass').innerHTML = '<option value="">اختر الفصل...</option>' + classes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+})();
+</script>
+</body>
+</html>
