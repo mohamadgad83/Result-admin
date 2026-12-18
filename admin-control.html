@@ -6,6 +6,7 @@
 <title>لوحة الرصد والكنترول المدرسي</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f4f7fb;--card:#fff;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;--pri:#0f766e;--pri2:#115e59;--ok:#16a34a;--warn:#d97706;--err:#dc2626;--info:#2563eb;--r:14px;--sh:0 6px 20px rgba(15,23,42,.06)}
@@ -81,6 +82,11 @@ td.name{text-align:right;font-weight:700}
     <div class="in">
       <div class="brand">🎯 <span id="topTitle">الكنترول المدرسي</span> <span class="badge info" id="roleBadge">مدير</span></div>
       <div class="spacer"></div>
+      <button class="btn ghost sm" onclick="openQuickStudentModal()">🔍 بحث طالب</button>
+      <button class="btn ghost sm" onclick="openExamLogisticsModal()">🪪 اللجان وكارنيهات الجلوس</button>
+      <a href="admin-committees.html" class="btn ghost sm admin-only">🏛️ منظومة اللجان v7.1</a>
+      <button class="btn ghost sm" onclick="openWhatsAppCenterModal()">💬 واتساب أولياء الأمور</button>
+      <button class="btn ghost sm" onclick="printClassRosters()">🖨️ كشف المناداة</button>
       <a href="admin-dashboard.html" class="btn ghost sm admin-only">📊 لوحة الطلاب</a>
       <a href="teacher-portal.html" class="btn ghost sm">📘 بوابة المعلم</a>
       <button class="btn ghost sm" onclick="boot()">🔄 تحديث</button>
@@ -197,6 +203,30 @@ td.name{text-align:right;font-weight:700}
     <!-- 3. الأوائل والمتعثرون وإحصائية الإدارة -->
     <section id="tab-analytics" class="hidden">
       <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">📊 إحصائيات المدرسة التفصيلية (النظام • البنين/البنات • الديانة • اللغة الثانية)</h3>
+            <div style="font-size:12.5px;color:var(--muted)">توزيع لحظي لطلاب المدرسة حسب الفصول والنظام الدراسي والنوع والديانة واللغة الثانية والدمج</div>
+          </div>
+          <div class="row">
+            <select class="select" id="demoGrade" onchange="loadDemographics()"><option value="">كل الصفوف</option></select>
+            <button class="btn ghost sm" onclick="loadDemographics()">🔄 تحديث</button>
+            <button class="btn ghost sm" onclick="exportDemographicsExcel()">📤 تصدير Excel</button>
+            <button class="btn ok sm" onclick="printDemographics()">🖨️ طباعة الإحصائية</button>
+          </div>
+        </div>
+        <div class="kpis" id="demoKpis"></div>
+        <div class="tbl-wrap" style="margin-top:10px">
+          <table>
+            <thead>
+              <tr><th>الفصل</th><th>الإجمالي</th><th>بنون</th><th>بنات</th><th>نظامي</th><th>خدمات</th><th>منازل</th><th>دمج</th><th>مسلم</th><th>مسيحي</th><th>فرنسي</th><th>ألماني</th></tr>
+            </thead>
+            <tbody id="demoClassBody"><tr><td colspan="12" style="color:var(--muted)">جاري التحميل...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
         <div class="row" style="margin-bottom:10px">
           <select class="select" id="anGrade"><option value="">كل الصفوف</option></select>
           <select class="select" id="anMode"><option value="">حسب إعدادات الكنترول</option><option value="t1">الترم الأول</option><option value="t2">الترم الثاني</option><option value="avg">العام (متوسط)</option><option value="sum">العام (مجموع)</option></select>
@@ -228,6 +258,22 @@ td.name{text-align:right;font-weight:700}
           </div>
         </div>
         <div class="tbl-wrap"><table><thead><tr><th>#</th><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>الهاتف</th><th>نشط</th><th>إجراءات</th></tr></thead><tbody id="usersBody"></tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">📈 متابعة إنجاز رصد المعلمين</h3>
+            <div style="font-size:12.5px;color:var(--muted)">نسبة إنجاز كل معلم في رصد درجات الفصول المسندة إليه للفترة المختارة</div>
+          </div>
+          <div class="row">
+            <select class="select" id="tpPeriod" onchange="loadTeacherProgress()"></select>
+            <select class="select" id="tpFilter" onchange="renderTeacherProgress()"><option value="">كل الحالات</option><option value="done">مكتمل (100%)</option><option value="partial">جزئي</option><option value="none">لم يبدأ (0%)</option></select>
+            <button class="btn ghost sm" onclick="loadTeacherProgress()">🔄 تحديث</button>
+            <button class="btn ghost sm" onclick="exportTeacherProgressExcel()">📤 تصدير Excel</button>
+          </div>
+        </div>
+        <div class="kpis" id="tpKpis"></div>
+        <div class="tbl-wrap"><table><thead><tr><th>#</th><th>المعلم</th><th>المادة</th><th>الصف</th><th>الفصل</th><th>الطلاب المرصودون</th><th>نسبة الإنجاز</th><th>آخر تحديث</th></tr></thead><tbody id="tpBody"><tr><td colspan="8" style="color:var(--muted)">اضغط تحديث لعرض نسب الإنجاز</td></tr></tbody></table></div>
       </div>
       <div class="card">
         <h3 style="margin:0 0 10px;color:var(--pri)">📚 الإسنادات الحالية</h3>
@@ -385,9 +431,9 @@ $('navTabs').onclick = e => {
   const tab = b.dataset.tab;
   document.querySelectorAll('#navTabs .tab').forEach(x => x.classList.toggle('active', x === b));
   ['exam','results','analytics','teachers','schema','audit'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
-  if (tab === 'teachers') loadUsersAndAssigns();
+  if (tab === 'teachers') { loadUsersAndAssigns(); loadTeacherProgress(); }
   if (tab === 'audit') loadAudit();
-  if (tab === 'analytics' && !st.computed) computeAnalytics();
+  if (tab === 'analytics') { loadDemographics(); if (!st.computed) computeAnalytics(); }
 };
 
 // ===== المصادقة (مدير Supabase أو عضو كنترول) =====
@@ -440,6 +486,12 @@ function fillSelectors() {
   if (!$('ceGrade').value) $('ceGrade').innerHTML = gOpts;
   if (!$('srGrade').value) $('srGrade').innerHTML = gOpts;
   $('resGrade').innerHTML = gAll; $('anGrade').innerHTML = gAll;
+  if ($('demoGrade')) $('demoGrade').innerHTML = gAll;
+  if ($('tpPeriod')) {
+    const ps = b.periods || [];
+    $('tpPeriod').innerHTML = ps.map(p => `<option value="${esc(p.code)}">${esc(p.name)} (${esc(p.code)})</option>`).join('');
+    $('tpPeriod').value = (b.settings || {}).ctrl_t1_period || 'WF';
+  }
   if (!$('ceSubject').value) $('ceSubject').innerHTML = sOpts;
   if (!$('srSub').value) $('srSub').innerHTML = sOpts;
 }
@@ -805,9 +857,10 @@ async function exportOfficialExcel() {
   try {
     const out = await computeAll($('resGrade').value, $('sMode').value);
     const subs = [...new Set(out.subjects.map(x => x.subject))];
-    const hdr = ['الكود','الجلوس','الاسم','الصف','الفصل','النظام','القيد',...subs,'المجموع','النسبة %','الترتيب','النتيجة','بعد الدورين','مواد الدور الثاني'];
-    const rows = out.results.map(r => [r.code, r.seat_no, r.name, r.grade, r.class_name, r.system, r.enroll, ...subs.map(s => r.subScores[s]?.score ?? ''), r.total, r.pct+'%', r.rank||'', r.status==='pass'?'ناجح':(r.status==='fail'?'دور ثانٍ':'غير مكتمل'), r.finalStatus, r.failed.map(f=>f.subject).join('، ')]);
-    dlCsv('النتيجة_الرسمية_' + out.mode, hdr, rows);
+    const hdr = ['الكود','الجلوس','الاسم','الصف','الفصل','النظام','القيد','الديانة','اللغة الثانية',...subs,'المجموع','النسبة %','الترتيب','النتيجة','بعد الدورين','مواد الدور الثاني'];
+    const rows = out.results.map(r => [r.code, r.seat_no, r.name, r.grade, r.class_name, r.system, r.enroll, r.religion||'', r.second_language||'', ...subs.map(s => r.subScores[s]?.score ?? ''), r.total, r.pct+'%', r.rank||'', r.status==='pass'?'ناجح':(r.status==='fail'?'دور ثانٍ':'غير مكتمل'), r.finalStatus, r.failed.map(f=>f.subject).join('، ')]);
+    Excel.download([hdr, ...rows], 'النتيجة_الرسمية_' + out.mode + '.xlsx', 'النتيجة_الرسمية');
+    notify('تم تصدير النتيجة الرسمية بصيغة Excel (.xlsx) ✓', 'success');
   } catch (e) { notify(e.message, 'error'); }
 }
 
@@ -820,7 +873,8 @@ async function printBatchCerts() {
     const cards = list.map(r => {
       const subs = out.subsByG[r.grade] || [];
       const rows = subs.map(s => { const sc = r.subScores[s.subject] || {}; return `<tr><td style="text-align:right;font-weight:700">${esc(s.subject)}${s.in_total?'':' *'}</td><td>${esc(sc.score===''?'—':sc.score)}</td><td>${sc.max||100}</td><td>${sc.pass?'ناجح':esc(sc.reason||'—')}</td></tr>`; }).join('');
-      return `<div class="cert"><div class="hd"><span>إدارة ${esc(S.admin_dir||'')} — ${esc(S.school_name||'')}</span><span>${esc(S.academic_year||'')}</span></div><div class="mt"><span>الطالب: <b>${esc(r.name)}</b></span><span>الجلوس: <b>${esc(r.seat_no||r.code)}</b></span><span>الفصل: <b>${esc(r.class_name||'—')}</b></span><span>النظام: <b>${esc(r.system)}</b></span></div><table><thead><tr><th>المادة (* غير مضافة)</th><th>الدرجة</th><th>الكبرى</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table><div class="mt"><span>المجموع: <b>${r.total}/${r.max} (${r.pct}%)</b></span><span>النتيجة: <b>${esc(r.finalStatus)}</b></span></div><div class="sg"><span>رئيس الكنترول: ${esc(S.control_head_name||'.......')}</span><span>مدير المدرسة: ${esc(S.principal_name||'.......')}</span></div></div>`;
+      const qrSvg = makeQrSvg(`${S.school_name||''} | ${r.code} | ${r.seat_no||'-'} | ${r.name} | ${r.total}/${r.max} (${r.pct}%) | ${r.finalStatus}`, 2);
+      return `<div class="cert"><div class="hd"><div><span>إدارة ${esc(S.admin_dir||'')} — ${esc(S.school_name||'')}</span><div style="font-size:10px;color:#64748b">${esc(S.academic_year||'')}</div></div>${qrSvg ? `<div style="border:1px solid #cbd5e1;padding:2px;border-radius:4px;background:#fff">${qrSvg}</div>` : ''}</div><div class="mt"><span>الطالب: <b>${esc(r.name)}</b></span><span>الجلوس: <b>${esc(r.seat_no||r.code)}</b></span><span>الفصل: <b>${esc(r.class_name||'—')}</b></span><span>النظام: <b>${esc(r.system)}</b></span></div><table><thead><tr><th>المادة (* غير مضافة)</th><th>الدرجة</th><th>الكبرى</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table><div class="mt"><span>المجموع: <b>${r.total}/${r.max} (${r.pct}%)</b></span><span>النتيجة: <b>${esc(r.finalStatus)}</b></span></div><div class="sg"><span>رئيس الكنترول: ${esc(S.control_head_name||'.......')}</span><span>مدير المدرسة: ${esc(S.principal_name||'.......')}</span></div></div>`;
     }).join('');
     w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><style>body{font-family:Tahoma;padding:8px}@page{size:A4;margin:8mm}.cert{border:2px solid #0f766e;border-radius:8px;padding:10px;margin-bottom:12px;page-break-inside:avoid}.hd,.mt,.sg{display:flex;justify-content:space-between;font-size:11.5px;margin:4px 0;flex-wrap:wrap}.hd{font-weight:700;color:#0f766e;border-bottom:1px solid #cbd5e1;padding-bottom:4px}table{width:100%;border-collapse:collapse;font-size:11px;margin:6px 0}th,td{border:1px solid #64748b;padding:3px 5px;text-align:center}th{background:#f1f5f9}.sg{font-weight:700;margin-top:8px}</style></head><body>${cards}</body></html>`);
     w.document.close(); w.print();
@@ -1033,8 +1087,8 @@ async function exportStudentsMetaExcel() {
     if (error) throw error;
     const rows = data.students || [];
     const aoa = [
-      ['كود الطالب', 'اسم الطالب', 'الرقم القومي', 'الصف', 'الفصل', 'نظام الدراسة', 'الديانة', 'اللغة الثانية', 'النوع', 'دمج', 'رقم الجلوس', 'الرقم السري ت1', 'الرقم السري ت2'],
-      ...rows.map(s => [s.student_code, s.full_name, s.national_id, s.grade, s.class_name, s.study_system, s.religion, s.second_language, s.gender, s.inclusion ? 'نعم' : 'لا', s.seat_no, s.secret_t1, s.secret_t2])
+      ['كود الطالب', 'اسم الطالب', 'الرقم القومي', 'الصف', 'الفصل', 'نظام الدراسة', 'الديانة', 'اللغة الثانية', 'النوع', 'دمج', 'رقم الجلوس', 'رقم اللجنة', 'الرقم السري ت1', 'الرقم السري ت2'],
+      ...rows.map(s => [s.student_code, s.full_name, s.national_id, s.grade, s.class_name, s.study_system, s.religion, s.second_language, s.gender, s.inclusion ? 'نعم' : 'لا', s.seat_no, s.committee_no || '', s.secret_t1, s.secret_t2])
     ];
     Excel.download(aoa, `شيت_الطلاب_والجلوس_والسري_${grade || 'الكل'}.xlsx`, 'الطلاب');
     notify(`تم تصدير ${rows.length} طالب إلى Excel ✓`, 'success');
@@ -1062,6 +1116,7 @@ function openImportStudentsMetaModal() {
             second_language: pickCol(r, ['اللغة الثانية', 'second_language', 'lang2']),
             inclusion: pickCol(r, ['دمج', 'الدمج', 'inclusion']),
             seat_no: pickCol(r, ['رقم الجلوس', 'الجلوس', 'seat_no']),
+            committee_no: pickCol(r, ['رقم اللجنة', 'اللجنة', 'committee_no']),
             secret_t1: pickCol(r, ['الرقم السري ت1', 'سري ت1', 'الرقم السري', 'secret_t1']),
             secret_t2: pickCol(r, ['الرقم السري ت2', 'سري ت2', 'secret_t2'])
           };
@@ -1223,15 +1278,55 @@ function openImportSecondRoundModal() {
   ]);
 }
 
-// 5) استيراد وتصدير المعلمين والإسنادات معاً في شيت Excel واحد
+// 5) استيراد وتصدير المعلمين والإسنادات معاً في شيت Excel واحد (مع ورقة دليل المواد والفصول)
+function buildReferenceSheetAoa() {
+  const subs = st.boot?.subjects || [];
+  const clsByG = st.boot?.classes_by_grade || {};
+  const grades = st.boot?.grades_list || Object.keys(clsByG);
+  const allSubs = [...new Set(subs.map(s => s.subject))];
+  const allClasses = [];
+  grades.forEach(g => (clsByG[g] || []).forEach(c => allClasses.push({ g, c })));
+  const maxLen = Math.max(allSubs.length, allClasses.length, grades.length, 1);
+  const aoa = [['الصفوف المتاحة', 'المواد المسجلة بالمدرسة', 'الفصول المسجلة (انسخ منها مباشرة)', 'صف الفصل', 'ملاحظات الاستخدام']];
+  const notes = [
+    'انسخ اسم المادة أو الفصل كما هو تماماً من هذه الورقة إلى ورقة المعلمين_والإسنادات',
+    'لكتابة أكثر من فصل لنفس المعلم افصل بينهم بفاصلة مثل: 1/1, 2/1, 3/1',
+    'لكتابة أكثر من مادة لنفس المعلم افصل بينهم بعلامة + مثل: اللغة العربية + التربية الدينية — أو كرر صف المعلم',
+    'لو أردت استكمال إسنادات إضافية من الموقع اضغط زر (📚 إسناد مادة لفصول) في أي وقت',
+    'الصلاحية: teacher (معلم) أو control (عضو كنترول)'
+  ];
+  for (let i = 0; i < maxLen; i++) {
+    aoa.push([
+      grades[i] || '',
+      allSubs[i] || '',
+      allClasses[i]?.c || '',
+      allClasses[i]?.g || '',
+      notes[i] || ''
+    ]);
+  }
+  return aoa;
+}
+
+function downloadWorkbook(sheets, filename) {
+  const wb = XLSX.utils.book_new();
+  sheets.forEach(s => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s.aoa), s.name));
+  XLSX.writeFile(wb, filename);
+}
+
 function downloadTeachersTemplate() {
   const defG = (st.boot?.grades_list || ['الأول'])[0];
-  Excel.download([
+  const sampleCls = ((st.boot?.classes_by_grade || {})[defG] || ['1/1', '2/1', '3/1']).slice(0, 3).join(', ');
+  const sampleSub = (st.boot?.subjects || [])[0]?.subject || 'اللغة العربية';
+  const mainAoa = [
     ['اسم المستخدم', 'الاسم الكامل', 'كلمة المرور', 'الصلاحية', 'الهاتف', 'الصف', 'المادة', 'الفصول'],
-    ['teacher1', 'أ/ أحمد محمد علي', '123456', 'teacher', '01000000000', defG, 'اللغة العربية', '1/1, 2/1, 3/1'],
-    ['teacher2', 'أ/ سارة محمود', '123456', 'teacher', '01011111111', defG, 'الرياضيات', '1/1, 4/1'],
+    ['teacher1', 'أ/ أحمد محمد علي', '123456', 'teacher', '01000000000', defG, sampleSub, sampleCls],
     ['control1', 'أ/ محمود حسن (كنترول)', '123456', 'control', '01100000000', '', '', '']
-  ], 'نموذج_المعلمين_والإسنادات.xlsx', 'المعلمين_والإسنادات');
+  ];
+  downloadWorkbook([
+    { name: 'المعلمين_والإسنادات', aoa: mainAoa },
+    { name: 'دليل_المواد_والفصول', aoa: buildReferenceSheetAoa() }
+  ], 'نموذج_المعلمين_والإسنادات.xlsx');
+  notify('تم تحميل النموذج وبداخله ورقة (دليل_المواد_والفصول) جاهزة ✓', 'success');
 }
 
 function exportTeachersExcel() {
@@ -1258,17 +1353,17 @@ function exportTeachersExcel() {
     }
   });
 
-  Excel.download([
-    ['اسم المستخدم', 'الاسم الكامل', 'كلمة المرور', 'الصلاحية', 'الهاتف', 'الصف', 'المادة', 'الفصول', 'الحالة'],
-    ...rows
-  ], 'شيت_المعلمين_والإسنادات.xlsx', 'المعلمين_والإسنادات');
-  notify(`تم تصدير ${_users.length} مستخدم مع إسناداتهم (${rows.length} صف) ✓`, 'success');
+  downloadWorkbook([
+    { name: 'المعلمين_والإسنادات', aoa: [['اسم المستخدم', 'الاسم الكامل', 'كلمة المرور', 'الصلاحية', 'الهاتف', 'الصف', 'المادة', 'الفصول', 'الحالة'], ...rows] },
+    { name: 'دليل_المواد_والفصول', aoa: buildReferenceSheetAoa() }
+  ], 'شيت_المعلمين_والإسنادات.xlsx');
+  notify(`تم تصدير ${_users.length} مستخدم مع الإسنادات ودليل المواد والفصول ✓`, 'success');
 }
 
 function openImportTeachersModal() {
   modal('📥 استيراد المعلمين والإسنادات معاً من Excel',
-    `<div class="alert ok" style="font-size:12.5px">⚡ شيت واحد يكفي! يضيف/يُحدّث <b>بيانات المعلمين + كلمات المرور + الإسنادات (الصف والمادة والفصول)</b> في خطوة واحدة.</div>
-     <p style="font-size:12.5px;color:var(--muted)">الأعمدة: <b>اسم المستخدم | الاسم الكامل | كلمة المرور | الصلاحية (teacher أو control) | الهاتف | الصف | المادة | الفصول</b>.<br>• لو تركت <b>كلمة المرور</b> فارغة لمعلم موجود تبقى كلمته الحالية كما هي، وللمعلم الجديد تصبح <code>123456</code>.<br>• يمكنك كتابة أكثر من فصل مفصولة بفاصلة مثل <code>1/1, 2/1, 3/1</code>، أو تكرار صف المعلم لمادة أخرى.</p>
+    `<div class="alert ok" style="font-size:12.5px">⚡ شيت واحد يكفي! يضيف/يُحدّث <b>بيانات المعلمين + كلمات المرور + الإسنادات (الصف والمادة والفصول)</b> في خطوة واحدة — ويحتوي النموذج على ورقة <b>دليل_المواد_والفصول</b> لاختيار الأسماء الدقيقة.</div>
+     <p style="font-size:12.5px;color:var(--muted)">الأعمدة: <b>اسم المستخدم | الاسم الكامل | كلمة المرور | الصلاحية | الهاتف | الصف | المادة | الفصول</b>.<br>• يمكنك كتابة أكثر من فصل مفصولة بفاصلة مثل <code>1/1, 2/1, 3/1</code>، وأكثر من مادة مفصولة بعلامة <code>+</code> أو في صف إضافي، أو استكمال أي إسناد من الموقع.<br>• لو تركت <b>كلمة المرور</b> فارغة لمعلم موجود تبقى كلمته الحالية كما هي، وللمعلم الجديد تصبح <code>123456</code>.</p>
      <div class="field"><label>اختر ملف Excel (.xlsx / .xls / .csv)</label><input type="file" id="impTFile" accept=".xlsx,.xls,.csv" class="input"></div>`, [
     { text: '📥 استيراد المعلمين والإسنادات', cls: 'ok', onClick: async (c, b) => {
       const f = $('impTFile').files[0]; if (!f) return notify('اختر ملف Excel أولاً', 'warning');
@@ -1296,13 +1391,15 @@ function openImportTeachersModal() {
             if (!ex.phone && phone) ex.phone = phone;
           }
 
-          const sub = pickCol(r, ['المادة', 'subject']);
+          const subStr = pickCol(r, ['المادة', 'المواد', 'subject']);
           const gr = pickCol(r, ['الصف', 'grade']) || defG;
           const clsStr = pickCol(r, ['الفصول', 'الفصل', 'class_name', 'class']);
-          if (sub && clsStr) {
-            clsStr.split(/[,،]+/).map(x => x.trim()).filter(Boolean).forEach(cl => {
+          if (subStr && clsStr) {
+            const subsList = subStr.split(/[+|؛]+/).map(x => x.trim()).filter(Boolean);
+            const clsList = clsStr.split(/[,،]+/).map(x => x.trim()).filter(Boolean);
+            subsList.forEach(sub => clsList.forEach(cl => {
               assignDrafts.push({ username, subject: sub, grade: gr, class_name: cl });
-            });
+            }));
           }
         });
 
@@ -1335,10 +1432,200 @@ function openImportTeachersModal() {
         c();
         notify(`تمت إضافة ${data.inserted} وتحديث ${data.updated} مستخدم` + (assignedCount ? ` + إسناد ${assignedCount} فصل بنجاح ✓` : ' ✓'), 'success');
         loadUsersAndAssigns();
+        loadTeacherProgress();
       } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
     }},
     { text: 'إلغاء', cls: 'ghost' }
   ]);
+}
+
+// ===== 6) إحصائيات المدرسة التفصيلية (النظام + النوع + الديانة + اللغة الثانية) =====
+let _demoData = null;
+async function loadDemographics() {
+  try {
+    const grade = $('demoGrade')?.value || '';
+    const { data, error } = await SB.rpc('control_get_school_demographics', { p_token: st.ctrlToken, p_grade: grade });
+    if (error) throw error;
+    _demoData = data;
+    const s = data.summary || {};
+    const streams = Object.entries(s.by_stream || {}).map(([k, v]) => `${esc(k)}: <b>${v}</b>`).join(' • ');
+    $('demoKpis').innerHTML = `
+      <div class="kpi"><b>${s.total || 0}</b><span>إجمالي الطلاب</span></div>
+      <div class="kpi"><b style="color:var(--info)">${s.boys || 0} / ${s.girls || 0}</b><span>بنون / بنات</span></div>
+      <div class="kpi"><b style="color:var(--ok)">${s.regular || 0}</b><span>نظامي</span></div>
+      <div class="kpi"><b style="color:var(--warn)">${s.services || 0} / ${s.manazel || 0}</b><span>خدمات / منازل</span></div>
+      <div class="kpi"><b style="color:#7c3aed">${s.inclusion || 0}</b><span>طلاب الدمج</span></div>
+      <div class="kpi"><b>${s.muslim || 0} / ${s.christian || 0}</b><span>مسلم / مسيحي</span></div>
+      <div class="kpi"><b style="color:#0284c7">${s.french || 0} / ${s.german || 0}</b><span>فرنسي / ألماني</span></div>
+      ${streams ? `<div class="kpi" style="grid-column:span 2"><span style="font-size:13px;color:var(--text)">المسار: ${streams}</span><span>توزيع المسارات</span></div>` : ''}
+    `;
+    const cls = data.by_class || [];
+    const rowsHtml = cls.map(c => `<tr>
+      <td><b>${esc(c.class_name)}</b></td><td><b>${c.total}</b></td>
+      <td>${c.boys}</td><td>${c.girls}</td>
+      <td>${c.regular}</td><td>${c.services}</td><td>${c.manazel}</td><td>${c.inclusion}</td>
+      <td>${c.muslim}</td><td>${c.christian}</td>
+      <td>${c.french}</td><td>${c.german}</td>
+    </tr>`).join('');
+    const totalRow = `<tr style="background:#f0fdfa;font-weight:800">
+      <td>الإجمالي الكلي (${cls.length} فصل)</td><td>${s.total||0}</td>
+      <td>${s.boys||0}</td><td>${s.girls||0}</td>
+      <td>${s.regular||0}</td><td>${s.services||0}</td><td>${s.manazel||0}</td><td>${s.inclusion||0}</td>
+      <td>${s.muslim||0}</td><td>${s.christian||0}</td>
+      <td>${s.french||0}</td><td>${s.german||0}</td>
+    </tr>`;
+    $('demoClassBody').innerHTML = rowsHtml ? (rowsHtml + totalRow) : '<tr><td colspan="12">لا توجد بيانات طلاب</td></tr>';
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+function exportDemographicsExcel() {
+  if (!_demoData) return notify('حمّل الإحصائية أولاً', 'warning');
+  const s = _demoData.summary || {}, cls = _demoData.by_class || [];
+  const hdr = ['الفصل', 'الإجمالي', 'بنون', 'بنات', 'نظامي', 'خدمات', 'منازل', 'دمج', 'مسلم', 'مسيحي', 'فرنسي', 'ألماني'];
+  const rows = cls.map(c => [c.class_name, c.total, c.boys, c.girls, c.regular, c.services, c.manazel, c.inclusion, c.muslim, c.christian, c.french, c.german]);
+  rows.push(['الإجمالي الكلي', s.total||0, s.boys||0, s.girls||0, s.regular||0, s.services||0, s.manazel||0, s.inclusion||0, s.muslim||0, s.christian||0, s.french||0, s.german||0]);
+  Excel.download([hdr, ...rows], `إحصائية_المدرسة_${$('demoGrade')?.value || 'الكل'}.xlsx`, 'إحصائية_المدرسة');
+  notify('تم تصدير إحصائية المدرسة إلى Excel ✓', 'success');
+}
+
+function printDemographics() {
+  if (!_demoData) return notify('حمّل الإحصائية أولاً', 'warning');
+  const S = st.boot?.settings || {};
+  const w = window.open('', '_blank');
+  w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>إحصائية المدرسة</title><style>body{font-family:Tahoma;padding:16px}@page{size:A4 landscape;margin:10mm}h2{text-align:center;color:#0f766e;margin:0 0 6px}table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}th,td{border:1px solid #334155;padding:6px;text-align:center}th{background:#0f766e;color:#fff}.sg{display:flex;justify-content:space-between;margin-top:26px;font-weight:700}</style></head><body><h2>${esc(S.school_name||'المدرسة')} — إحصائية توزيع الطلاب (${esc(S.academic_year||'')})</h2><table><thead><tr><th>الفصل</th><th>الإجمالي</th><th>بنون</th><th>بنات</th><th>نظامي</th><th>خدمات</th><th>منازل</th><th>دمج</th><th>مسلم</th><th>مسيحي</th><th>فرنسي</th><th>ألماني</th></tr></thead><tbody>${$('demoClassBody').innerHTML}</tbody></table><div class="sg"><span>شئون الطلبة / الكنترول: ............</span><span>مدير المدرسة: ${esc(S.principal_name||'............')}</span></div></body></html>`);
+  w.document.close(); w.print();
+}
+
+// ===== 7) متابعة إنجاز رصد المعلمين =====
+let _tpRows = [];
+async function loadTeacherProgress() {
+  try {
+    const p = $('tpPeriod')?.value || (st.boot?.settings?.ctrl_t1_period || 'WF');
+    const { data, error } = await SB.rpc('control_get_teacher_progress', { p_token: st.ctrlToken, p_period: p });
+    if (error) throw error;
+    _tpRows = data.rows || [];
+    const done = _tpRows.filter(r => r.pct >= 100).length;
+    const part = _tpRows.filter(r => r.pct > 0 && r.pct < 100).length;
+    const none = _tpRows.filter(r => r.pct === 0).length;
+    const avg = _tpRows.length ? Math.round(_tpRows.reduce((a, b) => a + Number(b.pct || 0), 0) / _tpRows.length) : 0;
+    $('tpKpis').innerHTML = `
+      <div class="kpi"><b>${_tpRows.length}</b><span>إجمالي الإسنادات</span></div>
+      <div class="kpi"><b style="color:var(--ok)">${done}</b><span>مكتمل (100%)</span></div>
+      <div class="kpi"><b style="color:var(--warn)">${part}</b><span>رصد جزئي</span></div>
+      <div class="kpi"><b style="color:var(--err)">${none}</b><span>لم يبدأ</span></div>
+      <div class="kpi"><b style="color:var(--pri)">${avg}%</b><span>متوسط الإنجاز العام</span></div>
+    `;
+    renderTeacherProgress();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+function renderTeacherProgress() {
+  const flt = $('tpFilter')?.value || '';
+  const list = _tpRows.filter(r => !flt || (flt === 'done' && r.pct >= 100) || (flt === 'partial' && r.pct > 0 && r.pct < 100) || (flt === 'none' && r.pct === 0));
+  $('tpBody').innerHTML = list.map((r, i) => {
+    const cls = r.pct >= 100 ? 'ok' : (r.pct > 0 ? 'warn' : 'err');
+    const upd = r.last_update ? new Date(r.last_update).toLocaleDateString('ar-EG') : '—';
+    return `<tr><td>${i+1}</td><td class="name">${esc(r.teacher_name)}</td><td>${esc(r.subject)}</td><td>${esc(r.grade)}</td><td><b>${esc(r.class_name)}</b></td><td>${r.graded_students} / ${r.total_students}</td><td><span class="badge ${cls}">${r.pct}%</span></td><td style="font-size:12px;color:var(--muted)">${upd}</td></tr>`;
+  }).join('') || '<tr><td colspan="8">لا توجد إسنادات مطابقة</td></tr>';
+}
+
+function exportTeacherProgressExcel() {
+  if (!_tpRows.length) return notify('لا توجد بيانات للتصدير', 'warning');
+  const hdr = ['المعلم', 'اسم المستخدم', 'المادة', 'الصف', 'الفصل', 'المرصود', 'إجمالي الطلاب', 'نسبة الإنجاز %', 'آخر تحديث'];
+  const rows = _tpRows.map(r => [r.teacher_name, r.username, r.subject, r.grade, r.class_name, r.graded_students, r.total_students, r.pct + '%', r.last_update ? new Date(r.last_update).toLocaleString('ar-EG') : 'لم يبدأ']);
+  Excel.download([hdr, ...rows], `متابعة_إنجاز_المعلمين_${$('tpPeriod')?.value || 'WF'}.xlsx`, 'إنجاز_المعلمين');
+  notify('تم تصدير تقرير إنجاز المعلمين ✓', 'success');
+}
+
+// ===== 8) بحث وتعديل طالب سريع + إدارة كلمة سر الطالب =====
+function openQuickStudentModal() {
+  modal('🔍 بحث سريع وتعديل بيانات الكنترول للطالب',
+    `<div class="row" style="margin-bottom:10px">
+       <input class="input" id="qsIn" style="flex:1" placeholder="اكتب اسم الطالب أو الكود أو الرقم القومي أو رقم الجلوس...">
+       <button class="btn sm" id="qsBtn">🔍 بحث</button>
+     </div>
+     <div id="qsRes" style="max-height:55vh;overflow:auto"><div style="text-align:center;color:var(--muted);padding:16px">اكتب حرفين على الأقل للبحث</div></div>`,
+    [{ text: 'إغلاق', cls: 'ghost' }]
+  );
+  const runSearch = async () => {
+    const q = $('qsIn').value.trim();
+    if (q.length < 2) return;
+    $('qsRes').innerHTML = '<div style="text-align:center;padding:12px">⏳ جاري البحث...</div>';
+    const { data, error } = await SB.rpc('control_search_students', { p_token: st.ctrlToken, p_query: q });
+    if (error) return notify(error.message, 'error');
+    const list = data.students || [];
+    if (!list.length) { $('qsRes').innerHTML = '<div style="text-align:center;padding:16px;color:var(--muted)">لا توجد نتائج مطابقة</div>'; return; }
+    $('qsRes').innerHTML = `<table><thead><tr><th>الكود</th><th>الاسم</th><th>الفصل</th><th>النظام</th><th>الديانة</th><th>اللغة 2</th><th>الجلوس</th><th>تعديل</th></tr></thead><tbody>${
+      list.map(s => `<tr><td>${esc(s.student_code)}</td><td class="name">${esc(s.full_name)}</td><td><b>${esc(s.class_name||'—')}</b></td><td>${esc(s.study_system)}</td><td>${esc(s.religion||'—')}</td><td>${esc(s.second_language||'—')}</td><td>${esc(s.seat_no||'—')}</td><td><button class="btn sm ghost" onclick='openEditSingleStudent(${JSON.stringify(s)})'>✏️ تعديل</button></td></tr>`).join('')
+    }</tbody></table>`;
+  };
+  $('qsBtn').onclick = runSearch;
+  $('qsIn').onkeydown = e => { if (e.key === 'Enter') runSearch(); };
+}
+
+function openEditSingleStudent(s) {
+  modal('✏️ تعديل بيانات الطالب: ' + s.full_name,
+    `<div class="grid2" style="gap:8px">
+       <div class="field"><label>الفصل</label><input class="input" id="esCls" value="${esc(s.class_name||'')}"></div>
+       <div class="field"><label>نظام الدراسة</label><select class="select" id="esSys"><option value="نظامي" ${s.study_system==='نظامي'?'selected':''}>نظامي</option><option value="خدمات" ${s.study_system==='خدمات'?'selected':''}>خدمات</option><option value="منازل" ${s.study_system==='منازل'?'selected':''}>منازل</option></select></div>
+       <div class="field"><label>الديانة</label><select class="select" id="esRel"><option value="مسلم" ${s.religion==='مسلم'?'selected':''}>مسلم</option><option value="مسيحى" ${s.religion==='مسيحى'||s.religion==='مسيحي'?'selected':''}>مسيحى</option></select></div>
+       <div class="field"><label>اللغة الثانية</label><input class="input" id="esL2" value="${esc(s.second_language||'')}"></div>
+       <div class="field"><label>رقم الجلوس</label><input class="input" id="esSeat" dir="ltr" value="${esc(s.seat_no||'')}"></div>
+       <div class="field"><label>سري ترم 1 / ترم 2</label><div class="row"><input class="input" id="esS1" dir="ltr" style="flex:1" placeholder="ت1" value="${esc(s.secret_t1||'')}"><input class="input" id="esS2" dir="ltr" style="flex:1" placeholder="ت2" value="${esc(s.secret_t2||'')}"></div></div>
+     </div>
+     <label class="row" style="gap:6px;margin:6px 0"><input type="checkbox" id="esInc" ${s.inclusion?'checked':''}> طالب دمج</label>
+     ${st.role === 'admin' ? `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><label style="font-weight:700;font-size:12.5px">🔑 إدارة كلمة سر الطالب (اختياري)</label><div class="row" style="margin-top:6px"><input class="input" id="esNewPw" dir="ltr" placeholder="كلمة سر جديدة (6 أحرف+)" style="flex:1"><button class="btn warn sm" id="esSetPwBtn">تعيين كلمة السر</button><button class="btn ghost sm" id="esResetPwBtn">إرجاع للرقم القومي</button></div></div>` : ''}`, [
+    { text: '💾 حفظ التعديلات', cls: 'ok', onClick: async (c, b) => {
+      b.disabled = true;
+      const { error } = await SB.rpc('control_bulk_import_student_meta', {
+        p_token: st.ctrlToken,
+        p_rows: [{ student_code: s.student_code, class_name: $('esCls').value.trim(), study_system: $('esSys').value, religion: $('esRel').value, second_language: $('esL2').value.trim(), seat_no: $('esSeat').value.trim(), secret_t1: $('esS1').value.trim(), secret_t2: $('esS2').value.trim(), inclusion: $('esInc').checked ? 'true' : 'false' }]
+      });
+      b.disabled = false;
+      if (error) return notify(error.message, 'error');
+      c(); notify('تم حفظ بيانات الطالب بنجاح ✓', 'success'); boot();
+    }},
+    { text: 'إغلاق', cls: 'ghost' }
+  ]);
+  if ($('esSetPwBtn')) $('esSetPwBtn').onclick = async () => {
+    const pw = $('esNewPw').value.trim();
+    if (pw.length < 6) return notify('كلمة السر يجب ألا تقل عن 6 أحرف', 'warning');
+    const { data, error } = await SB.rpc('admin_set_student_password', { p_student_id: s.id, p_new_pw: pw });
+    if (error || !data?.ok) return notify(data?.error || error?.message, 'error');
+    notify('تم تعيين كلمة سر الطالب بنجاح ✓', 'success');
+  };
+  if ($('esResetPwBtn')) $('esResetPwBtn').onclick = async () => {
+    const { data, error } = await SB.rpc('admin_reset_student_login', { p_student_id: s.id });
+    if (error || !data?.ok) return notify(data?.error || error?.message, 'error');
+    notify('تمت إعادة الطالب للدخول بالرقم القومي ✓', 'success');
+  };
+}
+
+// ===== 9) طباعة كشوف المناداة وأرقام الجلوس حسب الفصل =====
+async function printClassRosters() {
+  try {
+    const grade = $('ceGrade')?.value || '';
+    const { data, error } = await SB.rpc('control_get_students_export', { p_token: st.ctrlToken, p_grade: grade });
+    if (error) throw error;
+    const list = data.students || [];
+    if (!list.length) return notify('لا يوجد طلاب للطباعة', 'warning');
+    const byClass = new Map();
+    list.forEach(s => {
+      const k = `${s.grade || ''} — فصل ${s.class_name || 'بدون فصل'}`;
+      if (!byClass.has(k)) byClass.set(k, []);
+      byClass.get(k).push(s);
+    });
+    const S = st.boot?.settings || {};
+    const pages = [...byClass.entries()].map(([title, studs]) => `
+      <div class="pg">
+        <div class="hd"><span>${esc(S.school_name||'المدرسة')}</span><span>كشف مناداة: <b>${esc(title)}</b> (العدد: ${studs.length})</span><span>${esc(S.academic_year||'')}</span></div>
+        <table><thead><tr><th>م</th><th>كود الطالب</th><th>رقم الجلوس</th><th>اسم الطالب</th><th>النظام</th><th>الديانة</th><th>اللغة 2</th><th>التوقيع / ملاحظات</th></tr></thead>
+        <tbody>${studs.map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.student_code)}</td><td><b>${esc(s.seat_no||'—')}</b></td><td style="text-align:right;font-weight:700">${esc(s.full_name)}</td><td>${esc(s.study_system)}</td><td>${esc(s.religion||'')}</td><td>${esc(s.second_language||'')}</td><td style="width:110px"></td></tr>`).join('')}</tbody></table>
+      </div>`).join('');
+    const w = window.open('', '_blank');
+    w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>كشوف مناداة الفصول</title><style>body{font-family:Tahoma;padding:8px}@page{size:A4;margin:8mm}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}.hd{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#0f766e;border-bottom:2px solid #0f766e;padding-bottom:4px;margin-bottom:8px}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #475569;padding:4px 5px;text-align:center}th{background:#f1f5f9}</style></head><body>${pages}</body></html>`);
+    w.document.close(); w.print();
+  } catch (e) { notify(e.message, 'error'); }
 }
 
 function openImportAssignsModal() {
@@ -1372,6 +1659,208 @@ function openImportAssignsModal() {
       } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
     }}
   ]);
+}
+
+// ===== 10) QR Code + اللجان + بطاقات الجلوس + محضر المظروف + واتساب أولياء الأمور =====
+function makeQrSvg(text, cellSize = 2) {
+  try {
+    if (typeof qrcode === 'undefined') return '';
+    const qr = qrcode(0, 'M');
+    qr.addData(unescape(encodeURIComponent(String(text || ''))));
+    qr.make();
+    return qr.createSvgTag({ cellSize, margin: 1 });
+  } catch (e) { return ''; }
+}
+
+function normEgPhone(raw) {
+  let d = String(raw || '').replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x0660)).replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('0020')) d = d.slice(2);
+  if (d.startsWith('01') && d.length === 11) d = '2' + d;
+  else if (d.startsWith('1') && d.length === 10) d = '20' + d;
+  return d.length >= 11 ? d : '';
+}
+
+function openExamLogisticsModal() {
+  const gs = st.boot?.grades_list || ['الأول'];
+  modal('🪪 مركز اللجان وبطاقات أرقام الجلوس ومحاضر الامتحان',
+    `<div class="grid2" style="gap:10px">
+       <div class="field"><label>الصف الدراسي</label><select class="select" id="lgGrade">${gs.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div>
+       <div class="field"><label>عدد الطلاب في كل لجنة</label><input class="input" type="number" id="lgPer" value="20" min="5" max="60"></div>
+       <div class="field"><label>بداية ترقيم اللجان</label><input class="input" type="number" id="lgStart" value="1" min="1"></div>
+       <div class="field" style="display:flex;align-items:flex-end"><label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="lgGender"> فصل لجان البنين عن البنات</label></div>
+     </div>
+     <div class="row" style="margin:12px 0;gap:8px">
+       ${st.role === 'admin' ? '<button class="btn ok sm" id="lgAssignBtn">🏛️ توزيع اللجان تلقائياً</button>' : ''}
+       <button class="btn sm" id="lgCardsBtn">🪪 طباعة بطاقات الجلوس (4 بالصفحة)</button>
+       <button class="btn ghost sm" id="lgRostersBtn">📋 طباعة كشوف اللجان</button>
+       <button class="btn ghost sm" id="lgMinutesBtn">📑 طباعة محاضر فتح وغلق المظروف</button>
+     </div>
+     <div id="lgStatus" style="font-size:12.5px;color:var(--muted)">تأكد أولاً من توليد أرقام الجلوس من تبويب رصد الكنترول ثم وزّع اللجان واطبع الكارنيهات والكشوف.</div>`,
+    [{ text: 'إغلاق', cls: 'ghost' }]
+  );
+
+  if ($('lgAssignBtn')) $('lgAssignBtn').onclick = async () => {
+    const btn = $('lgAssignBtn'); btn.disabled = true;
+    try {
+      const { data, error } = await SB.rpc('control_assign_committees', {
+        p_grade: $('lgGrade').value,
+        p_per_room: Number($('lgPer').value) || 20,
+        p_start_room: Number($('lgStart').value) || 1,
+        p_group_by_gender: $('lgGender').checked
+      });
+      if (error) throw error;
+      $('lgStatus').innerHTML = `<span class="badge ok">✅ تم توزيع ${data.students} طالب على ${data.committees} لجنة بنجاح!</span>`;
+      notify(`تم توزيع ${data.students} طالب على ${data.committees} لجنة ✓`, 'success');
+    } catch (e) { notify(e.message, 'error'); } finally { btn.disabled = false; }
+  };
+
+  $('lgCardsBtn').onclick = () => printSeatCards($('lgGrade').value);
+  $('lgRostersBtn').onclick = () => printCommitteeRosters($('lgGrade').value);
+  $('lgMinutesBtn').onclick = () => printEnvelopeMinutes($('lgGrade').value);
+}
+
+async function printSeatCards(grade) {
+  try {
+    const { data, error } = await SB.rpc('control_get_students_export', { p_token: st.ctrlToken, p_grade: grade });
+    if (error) throw error;
+    const list = data.students || [];
+    if (!list.length) return notify('لا يوجد طلاب للطباعة', 'warning');
+    const S = st.boot?.settings || {};
+    const cardsHtml = list.map(s => {
+      const qr = makeQrSvg(`${S.school_name||''} | جلوس:${s.seat_no||'-'} | لجنة:${s.committee_no||'-'} | ${s.full_name}`, 1.8);
+      return `<div class="card">
+        <div class="ch"><div><div class="sch">${esc(S.school_name||'المدرسة')}</div><div class="yr">بطاقة رقم الجلوس — ${esc(S.academic_year||'')}</div></div>${qr ? `<div>${qr}</div>` : ''}</div>
+        <div class="seat-box"><span>رقم الجلوس: <b>${esc(s.seat_no || '—')}</b></span><span>اللجنة: <b>${esc(s.committee_no || '—')}</b></span></div>
+        <div class="nm">${esc(s.full_name)}</div>
+        <div class="info">
+          <span>الصف: <b>${esc(s.grade)}</b></span><span>الفصل: <b>${esc(s.class_name||'—')}</b></span>
+          <span>الكود: <b>${esc(s.student_code)}</b></span><span>النظام: <b>${esc(s.study_system)}</b></span>
+          <span>الديانة: <b>${esc(s.religion||'—')}</b></span><span>اللغة 2: <b>${esc(s.second_language||'—')}</b></span>
+        </div>
+        ${s.inclusion ? '<div style="text-align:center;font-weight:700;color:#1d4ed8;font-size:11px;margin-top:3px">★ طالب دمج تعليمي ★</div>' : ''}
+        <div class="ft"><span>التزم بإحضار البطاقة يومياً</span><span>مدير المدرسة: ${esc(S.principal_name||'........')}</span></div>
+      </div>`;
+    }).join('');
+    const w = window.open('', '_blank');
+    w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>بطاقات أرقام الجلوس</title><style>body{font-family:Tahoma;margin:0;padding:8mm}@page{size:A4;margin:8mm}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8mm}.card{border:2px solid #0f766e;border-radius:10px;padding:10px;page-break-inside:avoid;display:flex;flex-direction:column;justify-content:space-between;min-height:118mm}.ch{display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid #cbd5e1;padding-bottom:6px}.sch{font-weight:800;color:#0f766e;font-size:13px}.yr{font-size:10.5px;color:#475569}.seat-box{display:flex;justify-content:space-around;background:#f0fdfa;border:1.5px dashed #0f766e;border-radius:8px;padding:7px;margin:8px 0;font-size:14px;color:#0f172a}.seat-box b{font-size:18px;color:#0f766e}.nm{font-size:14px;font-weight:800;text-align:center;margin:4px 0 8px}.info{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;font-size:11.5px;background:#f8fafc;padding:7px;border-radius:6px}.ft{display:flex;justify-content:space-between;font-size:10px;color:#475569;border-top:1px solid #e2e8f0;padding-top:6px;margin-top:8px;font-weight:700}</style></head><body><div class="grid">${cardsHtml}</div></body></html>`);
+    w.document.close(); w.print();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+async function printCommitteeRosters(grade) {
+  try {
+    const { data, error } = await SB.rpc('control_get_students_export', { p_token: st.ctrlToken, p_grade: grade });
+    if (error) throw error;
+    const list = data.students || [];
+    const byRoom = new Map();
+    list.forEach(s => {
+      const rm = s.committee_no || 'غير موزع';
+      if (!byRoom.has(rm)) byRoom.set(rm, []);
+      byRoom.get(rm).push(s);
+    });
+    const S = st.boot?.settings || {};
+    const rooms = [...byRoom.entries()].sort((a, b) => (Number(a[0]) || 9999) - (Number(b[0]) || 9999));
+    const pages = rooms.map(([rm, studs]) => {
+      const fromS = studs[0]?.seat_no || '—', toS = studs[studs.length - 1]?.seat_no || '—';
+      return `<div class="pg">
+        <div class="hd"><span>${esc(S.school_name||'المدرسة')} — ${esc(grade||'الكل')}</span><span>كشف لجنة رقم ( <b>${esc(rm)}</b> ) • من جلوس <b>${esc(fromS)}</b> إلى <b>${esc(toS)}</b> • العدد: <b>${studs.length}</b></span></div>
+        <table><thead><tr><th>م</th><th>رقم الجلوس</th><th>اسم الطالب</th><th>الفصل</th><th>النظام</th><th>الديانة</th><th>اللغة 2</th><th>الحضور / التوقيع</th></tr></thead>
+        <tbody>${studs.map((s,i)=>`<tr><td>${i+1}</td><td><b>${esc(s.seat_no||s.student_code)}</b></td><td style="text-align:right;font-weight:700">${esc(s.full_name)}${s.inclusion?' (دمج)':''}</td><td>${esc(s.class_name||'')}</td><td>${esc(s.study_system)}</td><td>${esc(s.religion||'')}</td><td>${esc(s.second_language||'')}</td><td style="width:110px"></td></tr>`).join('')}</tbody></table>
+        <div class="sg"><span>ملاحظ اللجنة 1: ................</span><span>ملاحظ اللجنة 2: ................</span><span>مراقب الدور: ................</span></div>
+      </div>`;
+    }).join('');
+    const w = window.open('', '_blank');
+    w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>كشوف اللجان</title><style>body{font-family:Tahoma;padding:8px}@page{size:A4;margin:8mm}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}.hd{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#0f766e;border-bottom:2px solid #0f766e;padding-bottom:5px;margin-bottom:8px}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #475569;padding:4px 5px;text-align:center}th{background:#f1f5f9}.sg{display:flex;justify-content:space-between;margin-top:18px;font-size:11.5px;font-weight:700}</style></head><body>${pages}</body></html>`);
+    w.document.close(); w.print();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+async function printEnvelopeMinutes(grade) {
+  try {
+    const { data, error } = await SB.rpc('control_get_students_export', { p_token: st.ctrlToken, p_grade: grade });
+    if (error) throw error;
+    const byRoom = new Map();
+    (data.students || []).forEach(s => { const rm = s.committee_no || '1'; byRoom.set(rm, (byRoom.get(rm) || 0) + 1); });
+    const rooms = [...byRoom.entries()].sort((a, b) => (Number(a[0]) || 9999) - (Number(b[0]) || 9999));
+    const S = st.boot?.settings || {};
+    const pages = rooms.map(([rm, cnt]) => `<div class="pg">
+      <div class="box">
+        <div style="display:flex;justify-content:space-between;font-weight:700;color:#0f766e"><span>إدارة ${esc(S.admin_dir||'')} التعليمية</span><span>${esc(S.school_name||'')}</span><span>${esc(S.academic_year||'')}</span></div>
+        <h2 style="text-align:center;margin:12px 0;color:#0f172a">محضر فتح مظروف أسئلة الامتحان</h2>
+        <p style="line-height:2;font-size:14px">إنه في يوم .................... الموافق &nbsp;&nbsp;&nbsp;&nbsp; / &nbsp;&nbsp;&nbsp;&nbsp; / 2026 م، وفي تمام الساعة ....................<br>
+        تم فتح مظروف أسئلة مادة: .......................................... للصف: <b>${esc(grade||'الأول')}</b> — لجنة رقم: <b>( ${esc(rm)} )</b><br>
+        وعدد الطلاب المقيدين باللجنة: <b>( ${cnt} )</b> طالباً — الحاضر: ( &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ) — الغائب: ( &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; )<br>
+        وقد وُجد المظروف سليماً ومغلقاً ومطابقاً لجدول الامتحان، وتأكدنا من سلامة أوراق الأسئلة والعدد المطلوب.<br>
+        وأرقام جلوس الغائبين هي: ........................................................................................................</p>
+        <div class="sg"><div>ملاحظ أول اللجنة<br><br>الاسم: ......................<br>التوقيع: ...................</div><div>ملاحظ ثاني اللجنة<br><br>الاسم: ......................<br>التوقيع: ...................</div><div>رئيس اللجنة / المراقب<br><br>الاسم: ......................<br>التوقيع: ...................</div></div>
+      </div>
+    </div>`).join('');
+    const w = window.open('', '_blank');
+    w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>محاضر فتح المظاريف</title><style>body{font-family:Tahoma;padding:12mm}@page{size:A4;margin:10mm}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}.box{border:2px solid #0f766e;border-radius:12px;padding:18px}.sg{display:flex;justify-content:space-between;margin-top:34px;font-size:13px;font-weight:700}</style></head><body>${pages}</body></html>`);
+    w.document.close(); w.print();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+async function openWhatsAppCenterModal() {
+  try {
+    const grade = $('ceGrade')?.value || '';
+    const [{ data: sd, error: e1 }, { data: pd, error: e2 }] = await Promise.all([
+      SB.rpc('control_get_students_export', { p_token: st.ctrlToken, p_grade: grade }),
+      SB.rpc('control_get_parent_phones', { p_token: st.ctrlToken, p_grade: grade })
+    ]);
+    if (e1) throw e1; if (e2) throw e2;
+    const phones = pd.phones || {};
+    const studs = (sd.students || []).map(s => {
+      const p = phones[s.id] || {};
+      const mob = normEgPhone(p.parent) || normEgPhone(p.other) || normEgPhone(p.student);
+      return { ...s, mob, rawMob: p.parent || p.other || p.student || '' };
+    });
+    const withMob = studs.filter(s => s.mob);
+    const S = st.boot?.settings || {};
+    const classes = [...new Set(studs.map(s => s.class_name).filter(Boolean))].sort();
+
+    modal(`💬 مركز إشعارات واتساب لأولياء الأمور (${withMob.length} رقم مسجل)`,
+      `<div class="grid2" style="gap:8px;margin-bottom:8px">
+         <div class="field"><label>قالب الرسالة</label>
+           <select class="select" id="waTpl">
+             <option value="seat">🪪 إبلاغ رقم الجلوس واللجنة</option>
+             <option value="absent">⚠️ تنبيه غياب / متابعة ولي الأمر</option>
+             <option value="result">🎉 إبلاغ بإتاحة النتيجة على الموقع</option>
+             <option value="custom">✏️ رسالة مخصصة</option>
+           </select>
+         </div>
+         <div class="field"><label>تصفية بالفصل أو البحث بالاسم</label>
+           <div class="row"><select class="select" id="waCls" style="width:120px"><option value="">كل الفصول</option>${classes.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select><input class="input" id="waQ" style="flex:1" placeholder="ابحث بالاسم أو الكود..."></div>
+         </div>
+       </div>
+       <div class="field" id="waCustomBox" style="display:none"><label>نص الرسالة المخصصة (استخدم {الاسم} و {الجلوس} و {اللجنة})</label><textarea class="input" id="waCustomTxt" rows="2">ولي أمر الطالب {الاسم} المحترم، تحية طيبة من ${esc(S.school_name||'المدرسة')}...</textarea></div>
+       <div style="max-height:48vh;overflow:auto;border:1px solid var(--line);border-radius:10px">
+         <table><thead><tr><th>الطالب</th><th>الفصل</th><th>الجلوس/اللجنة</th><th>رقم ولي الأمر</th><th>إرسال</th></tr></thead><tbody id="waBody"></tbody></table>
+       </div>`,
+      [{ text: 'إغلاق', cls: 'ghost' }]
+    );
+
+    const buildMsg = s => {
+      const t = $('waTpl').value, sch = S.school_name || 'إدارة المدرسة';
+      if (t === 'seat') return `السيد ولي أمر الطالب/ة: ${s.full_name}\nتحية طيبة من ${sch}\nنحيطكم علماً بأن رقم جلوس نجلكم هو: (${s.seat_no || 'لم يحدد بعد'}) — لجنة رقم: (${s.committee_no || '—'}) — فصل: ${s.class_name || '—'}.\nمع أطيب التمنيات بالتوفيق والنجاح.`;
+      if (t === 'absent') return `السيد ولي أمر الطالب/ة: ${s.full_name} (فصل ${s.class_name || '—'})\nتحية طيبة من ${sch}\nنرجو التواصل مع إدارة المدرسة بخصوص متابعة حضور وتقييمات نجلكم للأهمية.`;
+      if (t === 'result') return `السيد ولي أمر الطالب/ة: ${s.full_name}\nتحية طيبة من ${sch}\nتم إعلان النتيجة الإلكترونية على بوابة المدرسة، يمكنكم الاطلاع عليها باستخدام كود الطالب (${s.student_code}).`;
+      return ($('waCustomTxt').value || '').replace(/\{الاسم\}/g, s.full_name).replace(/\{الجلوس\}/g, s.seat_no || '—').replace(/\{اللجنة\}/g, s.committee_no || '—');
+    };
+
+    const renderWa = () => {
+      const cls = $('waCls').value, q = $('waQ').value.trim().toLowerCase();
+      $('waCustomBox').style.display = $('waTpl').value === 'custom' ? 'block' : 'none';
+      const filtered = withMob.filter(s => (!cls || s.class_name === cls) && (!q || `${s.full_name} ${s.student_code} ${s.seat_no}`.toLowerCase().includes(q))).slice(0, 120);
+      $('waBody').innerHTML = filtered.map(s => {
+        const url = `https://wa.me/${s.mob}?text=${encodeURIComponent(buildMsg(s))}`;
+        return `<tr><td class="name">${esc(s.full_name)}</td><td>${esc(s.class_name||'—')}</td><td>${esc(s.seat_no||'—')} / ${esc(s.committee_no||'—')}</td><td dir="ltr">${esc(s.rawMob)}</td><td><a class="btn ok sm" href="${url}" target="_blank" rel="noopener">💬 واتساب</a></td></tr>`;
+      }).join('') || '<tr><td colspan="5" style="color:var(--muted)">لا توجد أرقام مطابقة</td></tr>';
+    };
+    $('waTpl').onchange = renderWa; $('waCls').onchange = renderWa; $('waQ').oninput = renderWa; $('waCustomTxt').oninput = renderWa;
+    renderWa();
+  } catch (e) { notify(e.message, 'error'); }
 }
 
 // ===== البدء =====

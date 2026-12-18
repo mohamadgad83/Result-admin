@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>نتيجة الطالب</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;font-family:'Cairo',Tahoma,sans-serif}
@@ -75,8 +76,16 @@ const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? 
         <td>${pass ? '<span class="badge ok">ناجح ✓</span>' : `<span class="badge err">${esc(reason)}</span>`}</td></tr>`;
     }).join('');
     const pct = grandMax ? Math.round(grand / grandMax * 1000) / 10 : 0;
+    let qrSvg = '';
+    try {
+      const qrText = `${sc.name} | ${st.code} | ${st.seat_no || '-'} | ${st.name} | ${Math.round(grand*10)/10}/${grandMax} (${pct}%) | ${failed.length ? 'دور ثانٍ' : 'ناجح'}`;
+      const qr = qrcode(0, 'M');
+      qr.addData(unescape(encodeURIComponent(qrText)));
+      qr.make();
+      qrSvg = qr.createSvgTag({ cellSize: 2.5, margin: 2 });
+    } catch (e) {}
     document.getElementById('box').innerHTML = `
-      <div class="hdr"><div><h2 style="margin:0;color:#0f766e">${esc(sc.name)}</h2><div style="font-size:13px;color:#64748b">إدارة ${esc(sc.dir)} • العام الدراسي ${esc(sc.year)}</div></div><span class="badge ${failed.length ? 'err' : 'ok'}" style="font-size:14px;padding:6px 14px">${failed.length ? 'له دور ثانٍ' : 'ناجح ومنقول 🎉'}</span></div>
+      <div class="hdr"><div><h2 style="margin:0;color:#0f766e">${esc(sc.name)}</h2><div style="font-size:13px;color:#64748b">إدارة ${esc(sc.dir)} • العام الدراسي ${esc(sc.year)}</div></div><div style="display:flex;align-items:center;gap:12px"><span class="badge ${failed.length ? 'err' : 'ok'}" style="font-size:14px;padding:6px 14px">${failed.length ? 'له دور ثانٍ' : 'ناجح ومنقول 🎉'}</span>${qrSvg ? `<div style="text-align:center;border:1px solid #cbd5e1;border-radius:8px;padding:4px;background:#fff" title="رمز التحقق السريع من صحة الشهادة">${qrSvg}<div style="font-size:9px;color:#64748b">تحقق QR</div></div>` : ''}</div></div>
       <div class="meta">
         <div>الاسم: <b>${esc(st.name)}</b></div>
         <div>الكود: <b>${esc(st.code)}</b></div>
