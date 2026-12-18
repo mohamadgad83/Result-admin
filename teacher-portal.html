@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>بوابة المعلم - رصد التقييمات</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;--pri:#0f766e;--pri2:#115e59;--ok:#16a34a;--warn:#d97706;--err:#dc2626;--info:#2563eb;--r:14px;--sh:0 6px 20px rgba(15,23,42,.06)}
+*{box-sizing:border-box;font-family:'Cairo',Tahoma,sans-serif}
+body{margin:0;background:var(--bg);color:var(--text)}
+.hidden{display:none!important}
+.wrap{max-width:1360px;margin:auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:18px;margin-bottom:14px}
+.topbar{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+.topbar .in{max-width:1360px;margin:auto;padding:10px 18px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;color:var(--pri)}
+.spacer{flex:1}
+.btn{background:var(--pri);color:#fff;border:0;padding:9px 15px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13.5px;transition:.15s;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.btn:hover{background:var(--pri2)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.ok{background:var(--ok)}.btn.ok:hover{background:#15803d}
+.btn.err{background:var(--err)}.btn.err:hover{background:#b91c1c}
+.btn.ghost{background:#f1f5f9;color:var(--text)}.btn.ghost:hover{background:#e2e8f0}
+.btn.sm{padding:6px 11px;font-size:12.5px}
+.input,.select{padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;font-size:14px;outline:none;background:#fff}
+.input:focus,.select:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(15,118,110,.12)}
+.auth{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,#0f766e,#1e3a8a)}
+.auth-box{background:#fff;border-radius:20px;padding:28px;width:100%;max-width:420px;box-shadow:0 20px 50px rgba(0,0,0,.22)}
+.field{margin-bottom:13px}.field label{display:block;font-weight:700;font-size:13px;margin-bottom:5px}
+.field .input{width:100%}
+.alert{padding:11px 14px;border-radius:11px;font-size:13.5px;margin-bottom:12px;font-weight:600}
+.alert.err{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+.alert.info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe}
+.alert.warn{background:#fffbeb;color:#92400e;border:1px solid #fde68a}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1.5px solid var(--line);background:#fff;padding:7px 14px;border-radius:999px;cursor:pointer;font-weight:700;font-size:13px}
+.chip.active{background:var(--pri);color:#fff;border-color:var(--pri)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:14px;margin-top:14px}
+.cls-card{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:16px;cursor:pointer;transition:.18s}
+.cls-card:hover{transform:translateY(-3px);border-color:var(--pri);box-shadow:var(--sh)}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700}
+.badge.ok{background:#dcfce7;color:#166534}.badge.warn{background:#fef3c7;color:#92400e}.badge.err{background:#fee2e2;color:#991b1b}.badge.gray{background:#f1f5f9;color:#475569}
+.pbar{height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-top:6px}
+.pbar i{display:block;height:100%;background:var(--pri);transition:.25s}
+.pbar.ok i{background:var(--ok)}
+.tbl-wrap{overflow:auto;max-height:66vh;border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:8px 7px;border-bottom:1px solid var(--line);text-align:center}
+th{background:#f8fafc;position:sticky;top:0;z-index:2;font-weight:800}
+td.name{text-align:right;font-weight:700;white-space:nowrap}
+td.sticky,th.sticky{position:sticky;right:0;background:#fff;z-index:1}
+th.sticky{background:#f8fafc;z-index:3}
+.g-in{width:74px;padding:6px 4px;text-align:center;border:1.5px solid var(--line);border-radius:8px;font-weight:700;font-size:14.5px;outline:none}
+.g-in:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(15,118,110,.15)}
+.g-in.dirty{background:#fffbeb;border-color:#f59e0b}
+.g-in.bad{background:#fef2f2;border-color:#dc2626;color:#991b1b}
+.g-in.abs{color:var(--warn)}
+.g-in.low{color:#b91c1c;background:#fff1f2}
+.g-in:disabled,.g-in[readonly]{background:#f1f5f9;color:#64748b;cursor:not-allowed}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:10px;margin:12px 0}
+.savebar{position:sticky;bottom:10px;z-index:40;background:#0f172a;color:#fff;border-radius:14px;padding:10px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 10px 28px rgba(15,23,42,.3)}
+.savebar.clean{background:#fff;color:var(--text);border:1px solid var(--line)}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:#fff;border-radius:18px;max-width:720px;width:100%;max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-h{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-weight:800}
+.modal-b{padding:16px 18px;overflow:auto}
+.modal-f{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
+@media print{.no-print{display:none!important}}
+</style>
+</head>
+<body>
+
+<section id="loginView" class="auth">
+  <form class="auth-box" id="loginForm">
+    <h2 style="margin:0 0 4px;color:var(--pri)">📘 بوابة المعلم — رصد التقييمات</h2>
+    <p style="margin:0 0 16px;color:var(--muted);font-size:13.5px">سجّل الدخول بحساب المعلم للوصول لفصولك</p>
+    <div id="loginErr" class="alert err hidden"></div>
+    <div class="field"><label>اسم المستخدم</label><input class="input" id="uIn" required autocomplete="username" dir="ltr" style="text-align:left"></div>
+    <div class="field"><label>كلمة المرور</label><input class="input" id="pIn" type="password" required autocomplete="current-password"></div>
+    <button class="btn" id="loginBtn" type="submit" style="width:100%;justify-content:center;padding:11px">دخول</button>
+    <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:13px">
+      <a href="index.html" style="color:var(--muted);text-decoration:none">🏠 الرئيسية</a>
+      <a href="admin-control.html" style="color:var(--pri);text-decoration:none;font-weight:700">🎯 لوحة الكنترول والإدارة</a>
+    </div>
+  </form>
+</section>
+
+<section id="appView" class="hidden">
+  <header class="topbar no-print">
+    <div class="in">
+      <div class="brand">📘 <span id="schoolTitle">بوابة المعلم</span></div>
+      <div class="spacer"></div>
+      <button class="btn ghost sm" onclick="loadHome()">🔄 تحديث</button>
+      <button class="btn ghost sm" onclick="openPwModal()">🔒 كلمة المرور</button>
+      <button class="btn err sm" onclick="logout()">خروج</button>
+    </div>
+  </header>
+
+  <main id="homeView" class="wrap">
+    <div id="annBar" class="alert info hidden"></div>
+    <h2 id="hello" style="margin:4px 0"></h2>
+    <div style="color:var(--muted);font-size:13.5px;margin-bottom:12px">اختر الفترة ثم الفصل الذي تريد رصد درجاته</div>
+    <div class="card"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>الفترة:</b><div class="chips" id="periodChips"></div></div></div>
+    <div class="cards" id="classCards"></div>
+  </main>
+
+  <main id="sheetView" class="wrap hidden">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px" class="no-print">
+      <button class="btn ghost sm" onclick="backHome()">→ رجوع</button>
+      <div><h3 id="sheetTitle" style="margin:0"></h3><div id="sheetSub" style="font-size:12.5px;color:var(--muted)"></div></div>
+      <div class="spacer"></div>
+      <button class="btn ghost sm" onclick="showAnalytics()">📊 تحليل الفصل</button>
+      <button class="btn ghost sm" onclick="reloadSheet()">🔄 تحديث</button>
+      <button class="btn ghost sm" onclick="printSheet()">🖨️ طباعة</button>
+    </div>
+    <div id="lockAlert" class="alert err hidden">🔒 الرصد مغلق لهذه الفترة — العرض فقط</div>
+    <div id="editAlert" class="alert info hidden">ℹ️ لا يمكن تعديل الدرجات المحفوظة مسبقاً، يمكنك رصد الخانات الفارغة فقط</div>
+
+    <div class="card">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <div id="kpis" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+        <div class="spacer"></div>
+        <div style="min-width:210px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>نسبة الاكتمال</span><b id="pctTxt">0%</b></div><div class="pbar" id="pctBar"><i style="width:0%"></i></div></div>
+      </div>
+      <div class="tools no-print">
+        <input class="input" id="srch" placeholder="🔍 بحث بالاسم أو الكود" style="min-width:190px">
+        <select class="select" id="flt"><option value="">كل الطلاب</option><option value="miss">📝 غير مكتمل</option><option value="abs">⚠️ غائب (غ)</option><option value="low">🔻 أقل من 50%</option></select>
+        <span class="spacer"></span>
+        <select class="select" id="bField"></select>
+        <input class="input" id="bVal" placeholder="القيمة" style="width:85px">
+        <button class="btn ghost sm" onclick="bulkAct('empty')">⬆️ ملء الفارغ</button>
+        <button class="btn ghost sm" onclick="bulkAct('all')">🧮 تعبئة الكل</button>
+        <button class="btn ghost sm" onclick="bulkAct('clear')">🧹 تفريغ</button>
+        <button class="btn ghost sm" onclick="undoBulk()">↩️ تراجع</button>
+      </div>
+      <div class="tbl-wrap"><table id="gTbl"></table></div>
+      <div style="font-size:12px;color:var(--muted);margin-top:8px">اختصارات: <b>Enter / ↓ / ↑</b> للتنقل • <b>Ctrl+S</b> للحفظ • <b>Ctrl+V</b> للصق عمود من Excel مباشرة • اكتب <b>غ</b> للغياب</div>
+    </div>
+
+    <div class="savebar clean no-print" id="savebar">
+      <span id="saveTxt">كل التغييرات محفوظة</span>
+      <div class="spacer"></div>
+      <button class="btn ok" id="saveBtn" onclick="saveAll()">💾 حفظ الدرجات</button>
+    </div>
+  </main>
+</section>
+
+<script src="lib/supabase.js"></script>
+<script src="lib/toast.js"></script>
+<script src="lib/escape.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+const st = { token: null, user: null, settings: {}, periods: [], assigns: [], period: null, cur: null, data: null, base: {}, dirty: {}, undo: null, saving: false };
+const K = (sid, f) => sid + '\u0001' + f;
+
+function normG(v) {
+  let s = String(v ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0)).replace(/[٫,]/g, '.');
+  if (s === '') return '';
+  if (['غ','غياب','غائب','غا','-1'].includes(s)) return 'غ';
+  return s;
+}
+function validG(v, max) {
+  if (v === '' || v === 'غ') return true;
+  const n = Number(v);
+  return isFinite(n) && n >= 0 && (!max || n <= max);
+}
+function notify(m, t = 'info') { if (window.Toast) Toast.show(m, t); else alert(m); }
+
+function modal(title, body, btns = []) {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><div class="modal-h"><span>${esc(title)}</span><button class="btn ghost sm" data-x>✕</button></div><div class="modal-b">${body}</div><div class="modal-f"></div></div>`;
+  const close = () => bg.remove();
+  bg.querySelector('[data-x]').onclick = close;
+  const f = bg.querySelector('.modal-f');
+  (btns.length ? btns : [{ text: 'إغلاق', cls: 'ghost' }]).forEach(b => {
+    const el = document.createElement('button');
+    el.className = 'btn sm ' + (b.cls || '');
+    el.textContent = b.text;
+    el.onclick = () => b.onClick ? b.onClick(close, el) : close();
+    f.appendChild(el);
+  });
+  document.body.appendChild(bg);
+}
+
+$('loginForm').onsubmit = async e => {
+  e.preventDefault();
+  $('loginErr').classList.add('hidden');
+  $('loginBtn').disabled = true;
+  try {
+    const { data, error } = await SB.rpc('grading_login', { p_username: $('uIn').value.trim(), p_password: $('pIn').value, p_role: null });
+    if (error) throw error;
+    if (!data?.ok) throw new Error(data?.message || 'فشل تسجيل الدخول');
+    st.token = data.token;
+    sessionStorage.setItem('g_teacher_token', data.token);
+    $('pIn').value = '';
+    await loadHome();
+  } catch (err) {
+    $('loginErr').textContent = err.message;
+    $('loginErr').classList.remove('hidden');
+  } finally { $('loginBtn').disabled = false; }
+};
+
+async function logout() {
+  if (Object.keys(st.dirty).length && !confirm('لديك تغييرات غير محفوظة، هل تريد الخروج؟')) return;
+  if (st.token) try { await SB.rpc('grading_logout', { p_token: st.token }); } catch (_) {}
+  sessionStorage.removeItem('g_teacher_token');
+  st.token = null; st.dirty = {};
+  $('appView').classList.add('hidden');
+  $('loginView').classList.remove('hidden');
+}
+
+async function loadHome() {
+  try {
+    const { data, error } = await SB.rpc('teacher_get_home', { p_token: st.token });
+    if (error) throw error;
+    st.user = data.user; st.settings = data.settings || {}; st.periods = data.periods || []; st.assigns = data.assignments || [];
+    if (!st.period || !st.periods.some(p => p.code === st.period)) st.period = st.periods.length ? st.periods[st.periods.length - 1].code : null;
+    $('loginView').classList.add('hidden');
+    $('appView').classList.remove('hidden');
+    $('schoolTitle').textContent = st.settings.school_name || 'بوابة المعلم';
+    $('hello').textContent = 'مرحباً أ/ ' + st.user.name + ' 👋';
+    const ann = st.settings.announcement || '';
+    $('annBar').textContent = ann ? ('📢 ' + ann) : '';
+    $('annBar').classList.toggle('hidden', !ann);
+    renderHome();
+  } catch (err) {
+    if (/AUTH:/i.test(err.message)) { sessionStorage.removeItem('g_teacher_token'); $('appView').classList.add('hidden'); $('loginView').classList.remove('hidden'); }
+    notify(err.message.replace(/^AUTH:\s*/i, ''), 'error');
+  }
+}
+
+function renderHome() {
+  $('periodChips').innerHTML = st.periods.length
+    ? st.periods.map(p => `<button class="chip ${p.code === st.period ? 'active' : ''}" data-p="${esc(p.code)}">${esc(p.name)}${p.closed ? ' 🔒' : ''}</button>`).join('')
+    : '<span style="color:var(--muted)">لا توجد فترات مفتوحة حالياً</span>';
+
+  $('classCards').innerHTML = st.assigns.length ? st.assigns.map((a, i) => {
+    const pr = (a.progress || {})[st.period] || { fields: 0, filled: 0 };
+    const tot = (a.students || 0) * (pr.fields || 0);
+    const pct = tot ? Math.round(pr.filled / tot * 100) : 0;
+    const cls = pct === 100 && tot ? 'ok' : (pr.filled > 0 ? 'warn' : 'err');
+    const lbl = pct === 100 && tot ? 'مكتمل ✓' : (pr.filled > 0 ? 'قيد الرصد' : 'لم يبدأ');
+    return `<div class="cls-card" data-i="${i}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div><div style="font-size:17px;font-weight:800">${esc(a.subject)}</div><div style="font-size:13px;color:var(--muted)">الصف ${esc(a.grade)} • فصل ${esc(a.class_name)}</div></div>
+        <span class="badge ${cls}">${lbl}</span>
+      </div>
+      <div style="margin-top:12px;font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between"><span>👨‍🎓 ${a.students} طالب</span><b>${pct}% (${pr.filled}/${tot})</b></div>
+      <div class="pbar ${pct===100?'ok':''}"><i style="width:${pct}%"></i></div>
+    </div>`;
+  }).join('') : '<div class="card" style="grid-column:1/-1;text-align:center;color:var(--muted)">لا توجد فصول مُسندة إليك حالياً، راجع الإدارة</div>';
+}
+
+$('periodChips').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { st.period = b.dataset.p; renderHome(); } };
+$('classCards').onclick = e => { const c = e.target.closest('[data-i]'); if (c && st.period) openSheet(st.assigns[+c.dataset.i]); };
+
+function draftKey() { return `t_draft|${st.user.username}|${st.period}|${st.cur.subject}|${st.cur.grade}|${st.cur.class_name}`; }
+
+async function openSheet(a) {
+  st.cur = a; st.dirty = {}; st.undo = null;
+  await reloadSheet();
+  $('homeView').classList.add('hidden');
+  $('sheetView').classList.remove('hidden');
+}
+function backHome() {
+  if (Object.keys(st.dirty).length && !confirm('لديك تغييرات غير محفوظة، هل تريد الرجوع؟')) return;
+  $('sheetView').classList.add('hidden');
+  $('homeView').classList.remove('hidden');
+  loadHome();
+}
+
+async function reloadSheet() {
+  try {
+    const { data, error } = await SB.rpc('teacher_load_class', {
+      p_token: st.token, p_period: st.period, p_subject: st.cur.subject, p_grade: st.cur.grade, p_class: st.cur.class_name
+    });
+    if (error) throw error;
+    st.data = data; st.base = {}; st.dirty = {};
+    data.students.forEach(s => data.fields.forEach(f => { st.base[K(s.id, f.name)] = normG(s.grades[f.name] || ''); }));
+    $('sheetTitle').textContent = `${st.cur.subject} — فصل ${st.cur.class_name} (${st.cur.grade})`;
+    $('sheetSub').textContent = `الفترة: ${data.period.name} • عدد الطلاب: ${data.students.length}`;
+    $('lockAlert').classList.toggle('hidden', !data.period.closed);
+    $('editAlert').classList.toggle('hidden', data.period.closed || data.allow_edit);
+    renderTable();
+    // استرجاع مسودة محلية إن وجدت
+    try {
+      const dr = JSON.parse(localStorage.getItem(draftKey()) || 'null');
+      if (dr && Object.keys(dr).length) {
+        modal('📝 استرجاع مسودة محفوظة', `تم العثور على <b>${Object.keys(dr).length}</b> درجة محفوظة محلياً لم تُرسل بعد. هل تريد استرجاعها؟`, [
+          { text: 'استرجاع', cls: 'ok', onClick: c => { c(); Object.keys(dr).forEach(k => { const [sid, fn] = k.split('\u0001'); const inp = document.querySelector(`.g-in[data-sid="${sid}"][data-f="${CSS.escape(fn)}"]`); if (inp && !inp.disabled && !inp.readOnly) { inp.value = dr[k]; onCell(inp); } }); refreshStats(); } },
+          { text: 'تجاهل وحذف', cls: 'ghost', onClick: c => { c(); localStorage.removeItem(draftKey()); } }
+        ]);
+      }
+    } catch (_) {}
+  } catch (err) { notify(err.message, 'error'); }
+}
+
+function renderTable() {
+  const d = st.data;
+  const th = `<thead><tr><th>م</th><th>الكود</th><th class="sticky">اسم الطالب</th>${d.fields.map(f => `<th>${esc(f.name)}<div style="font-size:11px;color:var(--muted)">من ${f.max}</div></th>`).join('')}</tr></thead>`;
+  const tb = d.students.map((s, r) => `<tr data-r="${r}"><td style="color:var(--muted)">${r+1}</td><td style="color:var(--muted)">${esc(s.code)}</td><td class="name sticky">${esc(s.name)}</td>${
+    d.fields.map((f, c) => {
+      const v = st.base[K(s.id, f.name)];
+      const ro = d.period.closed || (!d.allow_edit && v !== '');
+      const low = v !== '' && v !== 'غ' && f.max > 0 && Number(v) < f.max * 0.5;
+      return `<td><input class="g-in ${v==='غ'?'abs':''} ${low?'low':''}" data-r="${r}" data-c="${c}" data-sid="${s.id}" data-f="${esc(f.name)}" data-max="${f.max}" value="${esc(v)}" ${ro ? (d.period.closed ? 'disabled' : 'readonly') : ''}></td>`;
+    }).join('')
+  }</tr>`).join('');
+  $('gTbl').innerHTML = th + '<tbody>' + tb + '</tbody>';
+  $('bField').innerHTML = '<option value="">— اختر العمود —</option>' + d.fields.map((f, c) => `<option value="${c}">${esc(f.name)} (${f.max})</option>`).join('');
+  $('srch').value = ''; $('flt').value = '';
+  refreshStats();
+}
+
+function onCell(inp) {
+  const v = normG(inp.value), max = Number(inp.dataset.max || 0), ok = validG(v, max);
+  const key = K(inp.dataset.sid, inp.dataset.f);
+  inp.classList.toggle('bad', !ok);
+  inp.classList.toggle('abs', v === 'غ');
+  inp.classList.toggle('low', ok && v !== '' && v !== 'غ' && max > 0 && Number(v) < max * 0.5);
+  if (v !== st.base[key]) st.dirty[key] = v; else delete st.dirty[key];
+  inp.classList.toggle('dirty', key in st.dirty);
+  try { if (Object.keys(st.dirty).length) localStorage.setItem(draftKey(), JSON.stringify(st.dirty)); else localStorage.removeItem(draftKey()); } catch (_) {}
+}
+
+$('gTbl').oninput = e => { if (e.target.classList.contains('g-in')) { onCell(e.target); refreshStats(); } };
+$('gTbl').onfocusin = e => { if (e.target.classList.contains('g-in')) e.target.select(); };
+$('gTbl').onkeydown = e => {
+  if (!e.target.classList.contains('g-in')) return;
+  const dir = (e.key === 'Enter' || e.key === 'ArrowDown') ? 1 : (e.key === 'ArrowUp' ? -1 : 0);
+  if (!dir) return;
+  e.preventDefault();
+  const vis = [...document.querySelectorAll('#gTbl tbody tr')].filter(tr => tr.style.display !== 'none').map(tr => +tr.dataset.r);
+  const nxt = vis[vis.indexOf(+e.target.dataset.r) + dir];
+  if (nxt !== undefined) document.querySelector(`.g-in[data-r="${nxt}"][data-c="${e.target.dataset.c}"]`)?.focus();
+};
+$('gTbl').addEventListener('paste', e => {
+  const t = e.target; if (!t.classList.contains('g-in') || t.disabled || t.readOnly) return;
+  const clip = (e.clipboardData || window.clipboardData).getData('text');
+  if (!clip || (!clip.includes('\n') && !clip.includes('\t'))) return;
+  e.preventDefault();
+  const lines = clip.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n');
+  if (lines.length && lines[lines.length-1] === '') lines.pop();
+  const vis = [...document.querySelectorAll('#gTbl tbody tr')].filter(tr => tr.style.display !== 'none').map(tr => +tr.dataset.r);
+  const start = vis.indexOf(+t.dataset.r), sc = +t.dataset.c;
+  let cnt = 0;
+  lines.forEach((ln, dr) => {
+    const r = vis[start + dr]; if (r === undefined) return;
+    ln.split('\t').forEach((cell, dc) => {
+      const el = document.querySelector(`.g-in[data-r="${r}"][data-c="${sc + dc}"]`);
+      if (!el || el.disabled || el.readOnly) return;
+      el.value = normG(cell); onCell(el); cnt++;
+    });
+  });
+  if (cnt) { refreshStats(); notify(`تم لصق ${cnt} درجة من Excel ✓`, 'success'); }
+});
+
+function refreshStats() {
+  const d = st.data; if (!d) return;
+  const F = d.fields.length, tot = d.students.length * F;
+  let filled = 0, comp = 0, bad = 0;
+  d.students.forEach((s, r) => {
+    let n = 0;
+    d.fields.forEach((f, c) => {
+      const el = document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`);
+      const v = el ? normG(el.value) : '';
+      if (v !== '') n++;
+      if (!validG(v, f.max)) bad++;
+    });
+    filled += n; if (F && n === F) comp++;
+  });
+  const pct = tot ? Math.round(filled / tot * 100) : 0;
+  $('pctTxt').textContent = pct + '%';
+  $('pctBar').className = 'pbar ' + (pct === 100 ? 'ok' : '');
+  $('pctBar').firstElementChild.style.width = pct + '%';
+  $('kpis').innerHTML = `<span class="badge gray">الطلاب: ${d.students.length}</span><span class="badge ok">مكتمل: ${comp}</span><span class="badge warn">خانات ناقصة: ${tot - filled}</span>` + (bad ? `<span class="badge err">قيم خاطئة: ${bad}</span>` : '');
+  const dn = Object.keys(st.dirty).length;
+  $('savebar').classList.toggle('clean', dn === 0);
+  $('saveTxt').textContent = dn ? `${dn} تغيير غير محفوظ` : 'كل التغييرات محفوظة';
+  $('saveBtn').disabled = st.saving || d.period.closed;
+}
+
+function applyFlt() {
+  const q = $('srch').value.trim().toLowerCase(), m = $('flt').value;
+  st.data.students.forEach((s, r) => {
+    const tr = document.querySelector(`#gTbl tr[data-r="${r}"]`);
+    let show = !q || s.name.toLowerCase().includes(q) || String(s.code).toLowerCase().includes(q);
+    if (show && m) {
+      const vals = st.data.fields.map((f, c) => ({ v: normG(document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`).value), max: f.max }));
+      if (m === 'miss') show = vals.some(x => x.v === '');
+      else if (m === 'abs') show = vals.some(x => x.v === 'غ');
+      else if (m === 'low') show = vals.some(x => x.v !== '' && x.v !== 'غ' && x.max > 0 && Number(x.v) < x.max * 0.5);
+    }
+    tr.style.display = show ? '' : 'none';
+  });
+}
+$('srch').oninput = applyFlt; $('flt').onchange = applyFlt;
+
+function bulkAct(type) {
+  const c = $('bField').value; if (c === '') return notify('اختر العمود أولاً', 'warning');
+  const f = st.data.fields[+c];
+  let v = normG($('bVal').value);
+  if (type === 'empty' && $('bVal').value === '') v = String(f.max);
+  if (type !== 'clear' && (v === '' || !validG(v, f.max))) return notify('قيمة غير صحيحة', 'warning');
+  const vis = [...document.querySelectorAll('#gTbl tbody tr')].filter(tr => tr.style.display !== 'none').map(tr => +tr.dataset.r);
+  let targets = vis.map(r => document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`)).filter(el => el && !el.disabled && !el.readOnly);
+  if (type === 'empty') targets = targets.filter(el => normG(el.value) === '');
+  if (!targets.length) return notify('لا توجد خانات مناسبة', 'info');
+  st.undo = targets.map(el => ({ el, old: el.value }));
+  targets.forEach(el => { el.value = type === 'clear' ? '' : v; onCell(el); });
+  refreshStats();
+}
+function undoBulk() {
+  if (!st.undo) return notify('لا يوجد إجراء للتراجع', 'info');
+  st.undo.forEach(x => { x.el.value = x.old; onCell(x.el); });
+  st.undo = null; refreshStats();
+}
+
+async function saveAll(forceKeys) {
+  const keys = forceKeys || Object.keys(st.dirty);
+  if (!keys.length) return notify('لا توجد تغييرات للحفظ', 'info');
+  if (document.querySelector('#gTbl .g-in.bad')) return notify('صحّح القيم الحمراء الخاطئة أولاً', 'error');
+  const changes = keys.map(k => { const [sid, fn] = k.split('\u0001'); return { student_id: sid, field: fn, value: st.dirty[k], base: st.base[k] || '' }; });
+  st.saving = true; refreshStats();
+  try {
+    const { data, error } = await SB.rpc('teacher_save_grades', {
+      p_token: st.token, p_period: st.period, p_subject: st.cur.subject, p_grade: st.cur.grade, p_class: st.cur.class_name, p_changes: changes
+    });
+    if (error) throw error;
+    (data.saved || []).forEach(x => {
+      const k = K(x.student_id, x.field); st.base[k] = x.value; delete st.dirty[k];
+      const el = document.querySelector(`.g-in[data-sid="${x.student_id}"][data-f="${CSS.escape(x.field)}"]`);
+      if (el) { el.value = x.value; el.classList.remove('dirty'); }
+    });
+    if (!Object.keys(st.dirty).length) localStorage.removeItem(draftKey());
+    if (data.conflicts?.length) {
+      modal(`⚠️ تعارض في ${data.conflicts.length} خانة`,
+        `<p>زميل آخر عدّل هذه الخانات أثناء فتحك للكشف:</p><table><thead><tr><th>الطالب</th><th>الخانة</th><th>القيمة الحالية</th><th>قيمتك</th></tr></thead><tbody>${data.conflicts.map(c => `<tr><td class="name">${esc(c.name)}</td><td>${esc(c.field)}</td><td><b>${esc(c.server||'—')}</b></td><td style="color:#d97706"><b>${esc(c.mine||'—')}</b></td></tr>`).join('')}</tbody></table>`, [
+        { text: 'اعتماد القيم الحالية', cls: 'ghost', onClick: c => { c(); data.conflicts.forEach(x => { const k = K(x.student_id, x.field); st.base[k] = x.server; delete st.dirty[k]; const el = document.querySelector(`.g-in[data-sid="${x.student_id}"][data-f="${CSS.escape(x.field)}"]`); if (el) { el.value = x.server; onCell(el); } }); refreshStats(); } },
+        { text: 'استبدالها بقيمي', cls: 'err', onClick: c => { c(); const fk = data.conflicts.map(x => { const k = K(x.student_id, x.field); st.base[k] = x.server; return k; }); saveAll(fk); } }
+      ]);
+    } else notify(`تم حفظ ${data.written} درجة بنجاح ✓`, 'success');
+  } catch (err) { notify(err.message, 'error'); }
+  finally { st.saving = false; refreshStats(); }
+}
+
+function showAnalytics() {
+  const d = st.data; if (!d) return;
+  const rows = d.fields.map((f, c) => {
+    const nums = []; let abs = 0, low = 0, emp = 0;
+    d.students.forEach((s, r) => {
+      const v = normG(document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`).value);
+      if (v === '') emp++; else if (v === 'غ') abs++; else { const n = Number(v); if (isFinite(n)) { nums.push(n); if (f.max > 0 && n < f.max * 0.5) low++; } }
+    });
+    const avg = nums.length ? (nums.reduce((a,b)=>a+b,0)/nums.length).toFixed(1) : '—';
+    return `<tr><td class="name">${esc(f.name)} (${f.max})</td><td>${nums.length}</td><td><b>${avg}</b></td><td>${nums.length?Math.max(...nums):'—'}</td><td>${nums.length?Math.min(...nums):'—'}</td><td>${abs}</td><td>${low}</td><td>${emp}</td></tr>`;
+  }).join('');
+  modal('📊 تحليل أداء الفصل', `<table><thead><tr><th>الحقل</th><th>مرصود</th><th>المتوسط</th><th>أعلى</th><th>أقل</th><th>غياب</th><th>&lt;50%</th><th>فارغ</th></tr></thead><tbody>${rows}</tbody></table>`);
+}
+
+function printSheet() {
+  const d = st.data;
+  const w = window.open('', '_blank', 'width=960,height=720');
+  if (!w) return notify('اسمح بالنوافذ المنبثقة للطباعة', 'error');
+  const rows = d.students.map((s, r) => `<tr><td>${r+1}</td><td>${esc(s.code)}</td><td style="text-align:right;font-weight:700">${esc(s.name)}</td>${d.fields.map((f,c)=>`<td>${esc(document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`).value||'—')}</td>`).join('')}</tr>`).join('');
+  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>كشف الدرجات</title><style>body{font-family:Tahoma;padding:16px}h2{text-align:center;color:#0f766e}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #334155;padding:5px;text-align:center}th{background:#0f766e;color:#fff}@media print{.np{display:none}}</style></head><body><h2>${esc(st.settings.school_name||'')} — ${esc(st.cur.subject)} (فصل ${esc(st.cur.class_name)})</h2><p style="text-align:center">المعلم: ${esc(st.user.name)} • الفترة: ${esc(d.period.name)}</p><table><thead><tr><th>م</th><th>الكود</th><th>الاسم</th>${d.fields.map(f=>`<th>${esc(f.name)} (${f.max})</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table><div class="np" style="text-align:center;margin-top:14px"><button onclick="window.print()">🖨️ طباعة</button></div></body></html>`);
+  w.document.close();
+}
+
+function openPwModal() {
+  modal('🔒 تغيير كلمة المرور', '<div class="field"><label>الحالية</label><input class="input" type="password" id="oPw"></div><div class="field"><label>الجديدة</label><input class="input" type="password" id="nPw"></div>', [
+    { text: 'تحديث', cls: 'ok', onClick: async (c, b) => {
+      b.disabled = true;
+      const { data, error } = await SB.rpc('grading_change_password', { p_token: st.token, p_old_pw: $('oPw').value, p_new_pw: $('nPw').value });
+      b.disabled = false;
+      if (error || !data?.ok) return notify(error?.message || data?.message || 'فشل التحديث', 'error');
+      c(); notify('تم تحديث كلمة المرور ✓', 'success');
+    }},
+    { text: 'إلغاء', cls: 'ghost' }
+  ]);
+}
+
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !$('sheetView').classList.contains('hidden')) { e.preventDefault(); saveAll(); } });
+window.addEventListener('beforeunload', e => { if (Object.keys(st.dirty).length) { e.preventDefault(); e.returnValue = ''; } });
+
+(function init() {
+  const t = sessionStorage.getItem('g_teacher_token');
+  if (t) { st.token = t; loadHome(); }
+})();
+</script>
+</body>
+</html>

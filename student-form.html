@@ -677,6 +677,7 @@ body {
       </div>
       <div class="header-actions">
         <a href="index.html" class="btn-header btn-home">🏠 الرئيسية</a>
+        <a href="student-result.html" id="myResultBtn" class="btn-header btn-home" style="display:none;background:#0f766e;border-color:#0f766e">📊 نتيجتي</a>
         <button onclick="logoutStudent()" class="btn-header btn-logout">🚪 خروج</button>
       </div>
     </div>
@@ -1554,6 +1555,20 @@ async function submitEditRequest() {
 }
 
 loadData();
+</script>
+<script>
+// إظهار زر النتيجة فقط إذا سمحت الإدارة بفتح النتائج من قاعدة البيانات
+(async function(){
+  try {
+    const t = sessionStorage.getItem('studentToken');
+    if (!t || !window.SB) return;
+    const { data } = await SB.rpc('student_get_my_result', { p_token: t });
+    if (data && data.published) {
+      const b = document.getElementById('myResultBtn');
+      if (b) b.style.display = 'inline-flex';
+    }
+  } catch (_) {}
+})();
 </script>
 </body>
 </html>

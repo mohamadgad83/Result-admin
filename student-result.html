@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نتيجة الطالب</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;font-family:'Cairo',Tahoma,sans-serif}
+body{margin:0;background:#f4f7fb;color:#0f172a;padding:18px}
+.wrap{max-width:920px;margin:auto}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:24px;box-shadow:0 8px 24px rgba(15,23,42,.06)}
+.hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #0f766e;padding-bottom:12px;margin-bottom:16px;flex-wrap:wrap;gap:10px}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;margin-bottom:16px;font-size:13.5px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{border:1px solid #cbd5e1;padding:8px;text-align:center}
+th{background:#0f766e;color:#fff}
+td.name{text-align:right;font-weight:700}
+.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12px}
+.badge.ok{background:#dcfce7;color:#166534}.badge.err{background:#fee2e2;color:#991b1b}.badge.warn{background:#fef3c7;color:#92400e}
+.btn{background:#0f766e;color:#fff;border:0;padding:9px 16px;border-radius:10px;cursor:pointer;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn.ghost{background:#e2e8f0;color:#0f172a}
+.locked{text-align:center;padding:50px 20px}
+@media print{.np{display:none!important}body{background:#fff;padding:0}.card{box-shadow:none;border:2px solid #0f766e}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="np" style="display:flex;justify-content:space-between;margin-bottom:12px">
+    <a href="student-form.html" class="btn ghost">→ العودة لبياناتي</a>
+    <button class="btn" id="printBtn" style="display:none" onclick="window.print()">🖨️ طباعة الشهادة</button>
+  </div>
+  <div class="card" id="box"><div style="text-align:center;padding:40px;color:#64748b">⏳ جاري التحقق من إتاحة النتيجة...</div></div>
+</div>
+
+<script src="lib/supabase.js"></script>
+<script src="lib/auth.js"></script>
+<script src="lib/escape.js"></script>
+<script>
+const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+(async () => {
+  const token = Auth.requireStudent();
+  if (!token) return;
+  try {
+    const { data, error } = await SB.rpc('student_get_my_result', { p_token: token });
+    if (error) throw error;
+    if (!data?.published) {
+      document.getElementById('box').innerHTML = `<div class="locked"><div style="font-size:48px">🔒</div><h2 style="color:#0f766e">النتيجة غير متاحة حالياً</h2><p style="color:#64748b">${esc(data?.message || 'لم يتم إعلان النتيجة بعد من إدارة المدرسة، يرجى المتابعة لاحقاً.')}</p></div>`;
+      return;
+    }
+    document.getElementById('printBtn').style.display = 'inline-flex';
+    const st = data.student, sc = data.school, mode = data.mode || 't1', minEx = Number(data.min_exam_pct || 0);
+    const isMan = st.system === 'منازل';
+    let grand = 0, grandMax = 0; const failed = [];
+    const rows = (data.subjects || []).map(sub => {
+      const maxOne = Number(sub.eval_max) + Number(sub.exam_max);
+      const tVal = (ev, ex) => isMan ? (ex && ex !== 'غ' ? Number(ex) : 0) : ((ev != null ? Number(ev) : 0) + (ex && ex !== 'غ' ? Number(ex) : 0));
+      let score = 0, maxS = maxOne, exRule = '';
+      if (mode === 't1') { score = tVal(sub.eval1, sub.exam1); exRule = sub.exam1 || ''; }
+      else if (mode === 't2') { score = tVal(sub.eval2, sub.exam2); exRule = sub.exam2 || ''; }
+      else if (mode === 'avg') { score = Math.round(((tVal(sub.eval1, sub.exam1) + tVal(sub.eval2, sub.exam2)) / 2) * 10) / 10; exRule = sub.exam2 || ''; }
+      else { score = Math.round((tVal(sub.eval1, sub.exam1) + tVal(sub.eval2, sub.exam2)) * 10) / 10; maxS = maxOne * 2; exRule = sub.exam2 || ''; }
+
+      let pass = true, reason = '';
+      if (exRule === 'غ') { pass = false; reason = 'غياب نظري'; }
+      else if (score < maxS * (Number(sub.pass_pct) / 100)) { pass = false; reason = 'دور ثانٍ'; }
+      else if (!isMan && minEx > 0 && exRule !== '' && Number(exRule) < Number(sub.exam_max) * (minEx / 100)) { pass = false; reason = 'ورقة امتحانية'; }
+      if (!pass) failed.push(sub.subject);
+      if (sub.in_total) { grand += score; grandMax += maxS; }
+      return `<tr><td class="name">${esc(sub.subject)}${sub.in_total ? '' : ' <small style="color:#64748b">(غير مضافة)</small>'}</td>
+        <td>${isMan ? 'منازل' : esc(mode === 't2' ? (sub.eval2 ?? '—') : (sub.eval1 ?? '—'))}</td>
+        <td>${esc(mode === 't2' ? (sub.exam2 || '—') : (sub.exam1 || '—'))}</td>
+        <td><b>${score}</b> / ${maxS}</td>
+        <td>${pass ? '<span class="badge ok">ناجح ✓</span>' : `<span class="badge err">${esc(reason)}</span>`}</td></tr>`;
+    }).join('');
+    const pct = grandMax ? Math.round(grand / grandMax * 1000) / 10 : 0;
+    document.getElementById('box').innerHTML = `
+      <div class="hdr"><div><h2 style="margin:0;color:#0f766e">${esc(sc.name)}</h2><div style="font-size:13px;color:#64748b">إدارة ${esc(sc.dir)} • العام الدراسي ${esc(sc.year)}</div></div><span class="badge ${failed.length ? 'err' : 'ok'}" style="font-size:14px;padding:6px 14px">${failed.length ? 'له دور ثانٍ' : 'ناجح ومنقول 🎉'}</span></div>
+      <div class="meta">
+        <div>الاسم: <b>${esc(st.name)}</b></div>
+        <div>الكود: <b>${esc(st.code)}</b></div>
+        <div>الصف: <b>${esc(st.grade)}</b> ${st.class_name ? `— فصل <b>${esc(st.class_name)}</b>` : ''}</div>
+        <div>رقم الجلوس: <b>${esc(st.seat_no || '—')}</b></div>
+        <div>النظام: <b>${esc(st.system)}</b></div>
+      </div>
+      <table><thead><tr><th>المادة</th><th>التقييمات</th><th>الامتحان النظري</th><th>المجموع</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>
+      <div style="margin-top:16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;background:#f0fdfa;padding:12px 16px;border-radius:12px;font-weight:800">
+        <span>المجموع الكلي (المواد المضافة): ${Math.round(grand*10)/10} / ${grandMax}</span>
+        <span>النسبة المئوية: ${pct}%</span>
+        <span>${failed.length ? ('مواد الدور الثاني: ' + esc(failed.join('، '))) : 'النتيجة: ناجح'}</span>
+      </div>`;
+  } catch (err) {
+    document.getElementById('box').innerHTML = `<div class="locked"><h3 style="color:#dc2626">⚠️ ${esc(err.message)}</h3></div>`;
+  }
+})();
+</script>
+</body>
+</html>

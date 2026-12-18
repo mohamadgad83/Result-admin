@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>لوحة الرصد والكنترول المدرسي</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;--pri:#0f766e;--pri2:#115e59;--ok:#16a34a;--warn:#d97706;--err:#dc2626;--info:#2563eb;--r:14px;--sh:0 6px 20px rgba(15,23,42,.06)}
+*{box-sizing:border-box;font-family:'Cairo',Tahoma,sans-serif}
+body{margin:0;background:var(--bg);color:var(--text)}
+.hidden{display:none!important}
+.wrap{max-width:1380px;margin:auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:18px;margin-bottom:14px}
+.topbar{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+.topbar .in{max-width:1380px;margin:auto;padding:10px 18px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;color:var(--pri);font-size:17px}
+.spacer{flex:1}
+.btn{background:var(--pri);color:#fff;border:0;padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.btn:hover{background:var(--pri2)}.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.ok{background:var(--ok)}.btn.err{background:var(--err)}.btn.warn{background:var(--warn)}.btn.ghost{background:#f1f5f9;color:var(--text)}.btn.ghost:hover{background:#e2e8f0}
+.btn.sm{padding:6px 10px;font-size:12px}
+.input,.select{padding:8px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;outline:none;background:#fff}
+.input:focus,.select:focus{border-color:var(--pri)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;background:#fff;padding:8px;border-radius:14px;border:1px solid var(--line);margin-bottom:16px;box-shadow:var(--sh)}
+.tab{flex:1;min-width:130px;border:0;background:transparent;padding:9px 12px;border-radius:10px;font-weight:700;color:var(--muted);cursor:pointer;font-size:13px}
+.tab.active{background:var(--pri);color:#fff}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:12px 0}
+.kpi{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+.kpi b{font-size:24px;display:block;color:var(--pri)}.kpi span{font-size:12px;color:var(--muted)}
+.tbl-wrap{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:center}
+th{background:#f8fafc;position:sticky;top:0;z-index:2;font-weight:800}
+td.name{text-align:right;font-weight:700}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700}
+.badge.ok{background:#dcfce7;color:#166534}.badge.warn{background:#fef3c7;color:#92400e}.badge.err{background:#fee2e2;color:#991b1b}.badge.info{background:#dbeafe;color:#1e40af}.badge.gray{background:#f1f5f9;color:#475569}
+.field{margin-bottom:11px}.field label{display:block;font-weight:700;font-size:12.5px;margin-bottom:4px}.field .input,.field .select{width:100%}
+.alert{padding:11px 14px;border-radius:11px;font-size:13px;font-weight:600;margin-bottom:12px}
+.alert.warn{background:#fffbeb;color:#92400e;border:1px solid #fde68a}
+.alert.ok{background:#dcfce7;color:#166534;border:1px solid #bbf7d0}
+.alert.err{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+.sw{position:relative;display:inline-block;width:42px;height:22px}.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;background:#cbd5e1;border-radius:999px;cursor:pointer;transition:.2s}
+.sw span:before{content:'';position:absolute;width:16px;height:16px;right:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s}
+.sw input:checked+span{background:var(--ok)}.sw input:checked+span:before{transform:translateX(-20px)}
+.auth{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,#0f766e,#1e3a8a)}
+.auth-box{background:#fff;border-radius:20px;padding:26px;width:100%;max-width:420px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:#fff;border-radius:18px;max-width:860px;width:100%;max-height:88vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-h{padding:13px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-weight:800}
+.modal-b{padding:16px 18px;overflow:auto}
+.modal-f{padding:11px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
+</style>
+</head>
+<body>
+
+<!-- شاشة دخول عضو الكنترول (في حال لم يكن مسجلاً كأدمن Supabase) -->
+<section id="loginView" class="auth hidden">
+  <form class="auth-box" id="ctrlLoginForm">
+    <h2 style="margin:0 0 6px;color:var(--pri)">🎯 دخول لجنة الكنترول</h2>
+    <p style="margin:0 0 14px;color:var(--muted);font-size:13px">سجّل الدخول بحساب عضو الكنترول، أو ادخل كمدير مدرسة من لوحة الأدمن</p>
+    <div id="ctrlLoginErr" class="alert err hidden"></div>
+    <div class="field"><label>اسم المستخدم (عضو الكنترول)</label><input class="input" id="cuIn" required dir="ltr" style="text-align:left"></div>
+    <div class="field"><label>كلمة المرور</label><input class="input" id="cpIn" type="password" required></div>
+    <button class="btn" type="submit" id="ctrlLoginBtn" style="width:100%;justify-content:center;padding:10px">دخول الكنترول</button>
+    <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:13px">
+      <a href="admin-login.html" style="color:var(--pri);font-weight:700;text-decoration:none">🏫 دخول مدير المدرسة</a>
+      <a href="teacher-portal.html" style="color:var(--muted);text-decoration:none">📘 بوابة المعلم</a>
+    </div>
+  </form>
+</section>
+
+<!-- التطبيق الرئيسي -->
+<section id="appView" class="hidden">
+  <header class="topbar">
+    <div class="in">
+      <div class="brand">🎯 <span id="topTitle">الكنترول المدرسي</span> <span class="badge info" id="roleBadge">مدير</span></div>
+      <div class="spacer"></div>
+      <a href="admin-dashboard.html" class="btn ghost sm admin-only">📊 لوحة الطلاب</a>
+      <a href="teacher-portal.html" class="btn ghost sm">📘 بوابة المعلم</a>
+      <button class="btn ghost sm" onclick="boot()">🔄 تحديث</button>
+      <button class="btn err sm" onclick="doLogout()">خروج</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav class="tabs" id="navTabs">
+      <button class="tab active" data-tab="exam">🎯 رصد الكنترول</button>
+      <button class="tab" data-tab="results">⚖️ النتائج وإعلانها</button>
+      <button class="tab" data-tab="analytics">🏆 الأوائل والإحصائيات</button>
+      <button class="tab admin-only" data-tab="teachers">👨‍🏫 المعلمون والإسنادات</button>
+      <button class="tab admin-only" data-tab="schema">🎛️ الأعمدة والفترات والمواد</button>
+      <button class="tab admin-only" data-tab="audit">🕒 سجل التعديلات</button>
+    </nav>
+
+    <!-- 1. رصد الكنترول -->
+    <section id="tab-exam">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">🎯 رصد درجات الامتحان النظري (الكنترول)</h3>
+            <div style="font-size:12.5px;color:var(--muted)">يعرض درجة التقييمات (70) تلقائياً + أعمدة الامتحان الديناميكية لكل مادة + دعم المنازل (100) + وضع الرقم السري + لصق Excel</div>
+          </div>
+          <div class="row">
+            <button class="btn ghost sm admin-only" onclick="openGenNumbersModal()">🔢 توليد الجلوس والسري</button>
+            <button class="btn ok sm hidden" id="ceSaveBtn" onclick="saveExamSheet()">💾 حفظ درجات الاختبار</button>
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <select class="select" id="ceTerm"><option value="T1">الترم الأول (T1)</option><option value="T2">الترم الثاني (T2)</option></select>
+          <select class="select" id="ceGrade"><option value="">اختر الصف</option></select>
+          <select class="select" id="ceClass"><option value="">كل الفصول (جميع طلاب الصف)</option></select>
+          <select class="select" id="ceSubject"><option value="">اختر المادة</option></select>
+          <label class="row" style="gap:6px;font-size:13px;background:#f8fafc;padding:6px 10px;border-radius:9px;border:1px solid var(--line);cursor:pointer"><input type="checkbox" id="ceSecret"> 🔒 وضع الرقم السري</label>
+          <button class="btn sm" onclick="loadExamSheet()">📋 تحميل الكشف</button>
+        </div>
+        <div id="ceTools" class="row hidden" style="background:#f8fafc;padding:8px 10px;border-radius:10px;border:1px solid var(--line);margin-bottom:10px">
+          <input class="input" id="ceSearch" placeholder="🔍 بحث بالاسم/الكود/الجلوس/السري" style="min-width:220px">
+          <select class="select" id="ceFlt"><option value="">الكل</option><option value="empty">لم يُرصد</option><option value="abs">غائب نظري</option><option value="fail">دور ثانٍ</option></select>
+          <span class="spacer"></span>
+          <div id="ceKpis" class="row"></div>
+        </div>
+        <div id="ceMeta" style="font-size:12.5px;color:var(--muted);margin-bottom:8px"></div>
+        <div class="tbl-wrap" id="ceWrap"><div style="text-align:center;padding:30px;color:var(--muted)">اختر الصف والمادة ثم اضغط "تحميل الكشف"</div></div>
+      </div>
+    </section>
+
+    <!-- 2. النتائج وشروط النجاح وإعلانها للطلاب -->
+    <section id="tab-results" class="hidden">
+      <div class="card admin-only">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">🔓 التحكم في إظهار النتيجة للطلاب على الموقع</h3>
+            <div style="font-size:13px;color:var(--muted)">محمي من داخل قاعدة البيانات (PostgreSQL) — لا يرى أي طالب نتيجته إلا عند تفعيل هذا المفتاح</div>
+          </div>
+          <label class="sw"><input type="checkbox" id="pubToggle" onchange="togglePublish(this)"><span></span></label>
+        </div>
+        <div id="pubStatusAlert" class="alert warn" style="margin-top:10px;margin-bottom:0">🔒 النتائج مغلقة حالياً عن جميع الطلاب</div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h3 style="margin:0;color:var(--pri)">⚖️ شروط النجاح المرنة وتصدير الشهادات</h3>
+          <div class="row">
+            <select class="select" id="resGrade"><option value="">كل الصفوف</option></select>
+            <button class="btn ok sm" onclick="printBatchCerts()">🖨️ طباعة الشهادات الجماعية</button>
+            <button class="btn ghost sm" onclick="exportOfficialExcel()">📎 تصدير Excel للنتيجة الرسمية</button>
+          </div>
+        </div>
+        <div class="grid2 admin-only">
+          <div class="field"><label>فترة تقييمات الترم الأول (70)</label><select class="select" id="sT1P"></select></div>
+          <div class="field"><label>فترة تقييمات الترم الثاني (70)</label><select class="select" id="sT2P"></select></div>
+          <div class="field"><label>الحد الأدنى للنجاح الكلي (%)</label><input class="input" type="number" id="sMinTot" value="50"></div>
+          <div class="field"><label>شرط الورقة الامتحانية (% — 0 للتعطيل)</label><input class="input" type="number" id="sMinEx" value="30"></div>
+          <div class="field"><label>نظام احتساب النتيجة</label>
+            <select class="select" id="sMode"><option value="t1">الترم الأول فقط</option><option value="t2">الترم الثاني فقط</option><option value="avg">متوسط الترمين (ت1+ت2)÷2</option><option value="sum">مجموع الترمين</option></select>
+          </div>
+          <div class="field"><label>معامل قسمة مجموع الأسابيع (افتراضي 10)</label><input class="input" type="number" id="sDiv" value="10"></div>
+        </div>
+        <div class="row admin-only" style="margin-top:6px">
+          <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sReqT2"> اشتراط حضور اختبار الترم الثاني</label>
+          <span class="spacer"></span>
+          <button class="btn" onclick="saveCtrlRules()">💾 حفظ شروط النجاح</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">📝 رصد درجات الدور الثاني</h3>
+            <div style="font-size:12.5px;color:var(--muted)">يعرض طلاب الدور الثاني فقط — والراسب المستجد يصبح "باقٍ للإعادة" والمعيد الراسب يصبح "محول منازل"</div>
+          </div>
+          <button class="btn ok sm hidden" id="srSaveBtn" onclick="saveSecondRound()">💾 حفظ الدور الثاني</button>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <select class="select" id="srGrade"><option value="">اختر الصف</option></select>
+          <select class="select" id="srSub"><option value="">اختر المادة</option></select>
+          <button class="btn sm" onclick="loadSecondRound()">📋 تحميل طلاب الدور الثاني</button>
+        </div>
+        <div class="tbl-wrap" id="srWrap"><div style="text-align:center;padding:24px;color:var(--muted)">اختر الصف والمادة لتحميل طلاب الدور الثاني</div></div>
+      </div>
+    </section>
+
+    <!-- 3. الأوائل والمتعثرون وإحصائية الإدارة -->
+    <section id="tab-analytics" class="hidden">
+      <div class="card">
+        <div class="row" style="margin-bottom:10px">
+          <select class="select" id="anGrade"><option value="">كل الصفوف</option></select>
+          <select class="select" id="anMode"><option value="">حسب إعدادات الكنترول</option><option value="t1">الترم الأول</option><option value="t2">الترم الثاني</option><option value="avg">العام (متوسط)</option><option value="sum">العام (مجموع)</option></select>
+          <button class="btn sm" onclick="computeAnalytics()">📊 حساب التقارير</button>
+          <button class="btn ok sm" onclick="openOfficialStats()">🏛️ إحصائية الإدارة (بنون/بنات)</button>
+          <button class="btn ghost sm" onclick="openSecondRoundCommittees()">📋 لجان الدور الثاني حسب المادة</button>
+        </div>
+        <div class="kpis" id="anKpis"></div>
+      </div>
+      <div class="grid2">
+        <div class="card"><h4 style="margin:0 0 10px;color:var(--pri)">🏆 أوائل الطلاب (Top 20)</h4><div class="tbl-wrap"><table><thead><tr><th>الترتيب</th><th>الطالب</th><th>الفصل</th><th>المجموع</th><th>النسبة</th></tr></thead><tbody id="anTop"></tbody></table></div></div>
+        <div class="card"><h4 style="margin:0 0 10px;color:var(--pri)">🚫 الغياب (نظري vs تقييمات)</h4><div class="tbl-wrap"><table><thead><tr><th>#</th><th>الطالب</th><th>الفصل</th><th>نظري</th><th>تقييمات</th></tr></thead><tbody id="anAbs"></tbody></table></div></div>
+      </div>
+      <div class="card"><h4 style="margin:0 0 10px;color:var(--pri)">⚠️ طلاب الدور الثاني / المتعثرون</h4><div class="tbl-wrap"><table><thead><tr><th>#</th><th>الكود</th><th>الطالب</th><th>الفصل</th><th>النظام/القيد</th><th>مواد الدور الثاني والسبب</th><th>النتيجة بعد الدورين</th></tr></thead><tbody id="anRisk"></tbody></table></div></div>
+    </section>
+
+    <!-- 4. المعلمون وأعضاء الكنترول والإسنادات -->
+    <section id="tab-teachers" class="hidden admin-only">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h3 style="margin:0;color:var(--pri)">👨‍🏫 المعلمون وأعضاء الكنترول</h3>
+          <div class="row">
+            <button class="btn sm" onclick="openAddUserModal()">➕ إضافة معلم / عضو كنترول</button>
+            <button class="btn ok sm" onclick="openAssignModal('')">📚 إسناد مادة لفصول</button>
+          </div>
+        </div>
+        <div class="tbl-wrap"><table><thead><tr><th>#</th><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>الهاتف</th><th>نشط</th><th>إجراءات</th></tr></thead><tbody id="usersBody"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 10px;color:var(--pri)">📚 الإسنادات الحالية</h3>
+        <div class="tbl-wrap"><table><thead><tr><th>#</th><th>المعلم</th><th>المادة</th><th>الصف</th><th>الفصل</th><th>حذف</th></tr></thead><tbody id="assignsBody"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- 5. إدارة الأعمدة والفترات والمواد (بدون SQL!) -->
+    <section id="tab-schema" class="hidden admin-only">
+      <div class="grid2">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:10px">
+            <h3 style="margin:0;color:var(--pri)">📅 فترات الرصد وأعمدة التقييم الديناميكية</h3>
+            <button class="btn sm" onclick="openAddPeriodModal()">➕ إضافة فترة</button>
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>مفعّلة</th><th>مغلقة</th><th>إدارة</th></tr></thead><tbody id="periodsBody"></tbody></table></div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 10px;color:var(--pri)">🏫 بيانات المدرسة والإعلان للمعلمين</h3>
+          <div class="grid2" style="gap:8px">
+            <div class="field"><label>اسم المدرسة</label><input class="input" id="gSchool"></div>
+            <div class="field"><label>الإدارة التعليمية</label><input class="input" id="gDir"></div>
+            <div class="field"><label>العام الدراسي</label><input class="input" id="gYear"></div>
+            <div class="field"><label>مدير المدرسة</label><input class="input" id="gPrin"></div>
+            <div class="field"><label>رئيس لجنة النظام والمراقبة</label><input class="input" id="gHead"></div>
+          </div>
+          <div class="field"><label>📢 إعلان يظهر للمعلمين أعلى بوابة المعلم</label><input class="input" id="gAnn" placeholder="اتركه فارغاً للإخفاء"></div>
+          <div class="row" style="justify-content:space-between">
+            <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="gAllowEdit"> السماح للمعلم بالتعديل بعد الحفظ</label>
+            <button class="btn ok sm" onclick="saveSchoolSettings()">💾 حفظ</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">📖 إدارة المواد وأعمدة الامتحان الديناميكية (إضافة أي عمود بدون SQL!)</h3>
+            <div style="font-size:12.5px;color:var(--muted)">أضف أو عدّل أي مادة، وأضف لها أي أعمدة امتحان تريدها (موضوعي، مقالي، عملي، شفوي، مشروع...) وحدد نسبة نجاحها وهل تضاف للمجموع</div>
+          </div>
+          <button class="btn sm" onclick="openSubjectModal(null)">➕ إضافة مادة جديدة</button>
+        </div>
+        <div class="tbl-wrap"><table><thead><tr><th>الصف</th><th>المادة</th><th>التقييم</th><th>أعمدة الامتحان النظري (ديناميكية)</th><th>النجاح %</th><th>للمجموع</th><th>إدارة</th></tr></thead><tbody id="subsBody"></tbody></table></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">🚪 توزيع الفصول والنظام الدراسي للطلاب (نظامي / خدمات / منازل)</h3>
+            <div style="font-size:12.5px;color:var(--muted)">حدّث فصل أو نظام أي طالب بدون التأثير على استمارة تسجيل الطلاب</div>
+          </div>
+          <button class="btn sm ghost" onclick="openBulkAssignClassModal()">📥 توزيع فصول جماعي (لصق من Excel)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. سجل التعديلات -->
+    <section id="tab-audit" class="hidden admin-only">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h3 style="margin:0;color:var(--pri)">🕒 سجل تدقيق التعديلات (آخر 200 تعديل)</h3>
+          <button class="btn ghost sm" onclick="loadAudit()">🔄 تحديث</button>
+        </div>
+        <div class="tbl-wrap"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>الفترة</th><th>المادة</th><th>الفصل</th><th>الطالب</th><th>الخانة</th><th>القديمة</th><th>الجديدة</th></tr></thead><tbody id="auditBody"></tbody></table></div>
+      </div>
+    </section>
+  </main>
+</section>
+
+<script src="lib/supabase.js"></script>
+<script src="lib/auth.js"></script>
+<script src="lib/toast.js"></script>
+<script src="lib/escape.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+const notify = (m, t = 'info') => { if (window.Toast) Toast.show(m, t); else alert(m); };
+const st = { role: null, ctrlToken: null, boot: null, ce: null, computed: null, sr: null };
+
+function normG(v) {
+  let s = String(v ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0)).replace(/[٫,]/g, '.');
+  if (s === '') return '';
+  if (['غ','غياب','غائب','غا','-1'].includes(s)) return 'غ';
+  return s;
+}
+function validG(v, max) { if (v === '' || v === 'غ') return true; const n = Number(v); return isFinite(n) && n >= 0 && (!max || n <= max); }
+function modal(title, body, btns = []) {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><div class="modal-h"><span>${esc(title)}</span><button class="btn ghost sm" data-x>✕</button></div><div class="modal-b">${body}</div><div class="modal-f"></div></div>`;
+  const close = () => bg.remove();
+  bg.querySelector('[data-x]').onclick = close;
+  const f = bg.querySelector('.modal-f');
+  (btns.length ? btns : [{ text: 'إغلاق', cls: 'ghost' }]).forEach(b => {
+    const el = document.createElement('button');
+    el.className = 'btn sm ' + (b.cls || '');
+    el.textContent = b.text;
+    el.onclick = () => b.onClick ? b.onClick(close, el) : close();
+    f.appendChild(el);
+  });
+  document.body.appendChild(bg);
+  return { close };
+}
+function dlCsv(name, headers, rows) {
+  const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+  a.download = name + '.csv'; a.click();
+}
+
+// ===== التبويبات =====
+$('navTabs').onclick = e => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  const tab = b.dataset.tab;
+  document.querySelectorAll('#navTabs .tab').forEach(x => x.classList.toggle('active', x === b));
+  ['exam','results','analytics','teachers','schema','audit'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
+  if (tab === 'teachers') loadUsersAndAssigns();
+  if (tab === 'audit') loadAudit();
+  if (tab === 'analytics' && !st.computed) computeAnalytics();
+};
+
+// ===== المصادقة (مدير Supabase أو عضو كنترول) =====
+$('ctrlLoginForm').onsubmit = async e => {
+  e.preventDefault();
+  $('ctrlLoginErr').classList.add('hidden'); $('ctrlLoginBtn').disabled = true;
+  try {
+    const { data, error } = await SB.rpc('grading_login', { p_username: $('cuIn').value.trim(), p_password: $('cpIn').value, p_role: 'control' });
+    if (error) throw error;
+    if (!data?.ok) throw new Error(data?.message || 'بيانات غير صحيحة');
+    st.ctrlToken = data.token;
+    sessionStorage.setItem('g_ctrl_token', data.token);
+    $('cpIn').value = '';
+    await boot();
+  } catch (err) { $('ctrlLoginErr').textContent = err.message; $('ctrlLoginErr').classList.remove('hidden'); }
+  finally { $('ctrlLoginBtn').disabled = false; }
+};
+
+async function doLogout() {
+  if (st.role === 'admin') return Auth.adminLogout();
+  if (st.ctrlToken) try { await SB.rpc('grading_logout', { p_token: st.ctrlToken }); } catch (_) {}
+  sessionStorage.removeItem('g_ctrl_token');
+  st.ctrlToken = null; st.role = null;
+  $('appView').classList.add('hidden'); $('loginView').classList.remove('hidden');
+}
+
+async function boot() {
+  try {
+    const { data, error } = await SB.rpc('control_get_bootstrap', { p_token: st.ctrlToken });
+    if (error) throw error;
+    st.boot = data; st.role = data.actor.role;
+    $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden');
+    const isAdmin = st.role === 'admin';
+    document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin));
+    $('roleBadge').textContent = isAdmin ? 'مدير المدرسة' : ('🎯 كنترول: ' + data.actor.name);
+    $('topTitle').textContent = data.settings.school_name || 'الكنترول المدرسي';
+    fillSelectors();
+    renderSettingsUI();
+    if (isAdmin) renderSchemaTab();
+  } catch (err) {
+    $('appView').classList.add('hidden'); $('loginView').classList.remove('hidden');
+  }
+}
+
+function fillSelectors() {
+  const b = st.boot, gs = b.grades_list || [], subs = [...new Set((b.subjects || []).map(x => x.subject))];
+  const gOpts = '<option value="">اختر الصف</option>' + gs.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+  const gAll = '<option value="">كل الصفوف</option>' + gs.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+  const sOpts = '<option value="">اختر المادة</option>' + subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+  if (!$('ceGrade').value) $('ceGrade').innerHTML = gOpts;
+  if (!$('srGrade').value) $('srGrade').innerHTML = gOpts;
+  $('resGrade').innerHTML = gAll; $('anGrade').innerHTML = gAll;
+  if (!$('ceSubject').value) $('ceSubject').innerHTML = sOpts;
+  if (!$('srSub').value) $('srSub').innerHTML = sOpts;
+}
+$('ceGrade').onchange = () => {
+  const cls = (st.boot.classes_by_grade || {})[$('ceGrade').value] || [];
+  $('ceClass').innerHTML = '<option value="">كل الفصول (جميع طلاب الصف)</option>' + cls.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  const subs = (st.boot.subjects || []).filter(x => !$('ceGrade').value || x.grade === $('ceGrade').value).map(x => x.subject);
+  if (subs.length) $('ceSubject').innerHTML = '<option value="">اختر المادة</option>' + [...new Set(subs)].map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+};
+
+function renderSettingsUI() {
+  const S = st.boot.settings || {}, ps = st.boot.periods || [];
+  const pOpts = ps.map(p => `<option value="${esc(p.code)}">${esc(p.name)} (${esc(p.code)})</option>`).join('');
+  $('sT1P').innerHTML = pOpts; $('sT2P').innerHTML = '<option value="">— غير محدد —</option>' + pOpts;
+  $('sT1P').value = S.ctrl_t1_period || 'WF'; $('sT2P').value = S.ctrl_t2_period || 'WF2';
+  $('sMinTot').value = S.ctrl_min_total_pct || 50; $('sMinEx').value = S.ctrl_min_exam_pct || 30;
+  $('sMode').value = S.ctrl_year_mode || 't1'; $('sDiv').value = S.eval_weeks_divisor || 10;
+  $('sReqT2').checked = S.ctrl_require_t2_attend !== 'false';
+  const pub = S.results_published === 'true';
+  $('pubToggle').checked = pub;
+  $('pubStatusAlert').className = 'alert ' + (pub ? 'ok' : 'warn');
+  $('pubStatusAlert').textContent = pub ? '🔓 النتائج متاحة حالياً للطلاب داخل بوابة الطالب' : '🔒 النتائج مغلقة حالياً عن جميع الطلاب';
+  $('gSchool').value = S.school_name || ''; $('gDir').value = S.admin_dir || '';
+  $('gYear').value = S.academic_year || ''; $('gPrin').value = S.principal_name || '';
+  $('gHead').value = S.control_head_name || ''; $('gAnn').value = S.announcement || '';
+  $('gAllowEdit').checked = S.allow_teacher_edit !== 'false';
+}
+
+async function upsertSetting(key, value) {
+  const { error } = await SB.from('grading_settings').upsert({ key, value: String(value ?? ''), updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
+async function togglePublish(el) {
+  try { await upsertSetting('results_published', el.checked ? 'true' : 'false'); notify(el.checked ? 'تم فتح عرض النتائج للطلاب ✓' : 'تم إغلاق النتائج عن الطلاب', 'success'); boot(); }
+  catch (e) { el.checked = !el.checked; notify(e.message, 'error'); }
+}
+async function saveCtrlRules() {
+  try {
+    await Promise.all([
+      upsertSetting('ctrl_t1_period', $('sT1P').value), upsertSetting('ctrl_t2_period', $('sT2P').value),
+      upsertSetting('ctrl_min_total_pct', $('sMinTot').value), upsertSetting('ctrl_min_exam_pct', $('sMinEx').value),
+      upsertSetting('ctrl_year_mode', $('sMode').value), upsertSetting('eval_weeks_divisor', $('sDiv').value),
+      upsertSetting('ctrl_require_t2_attend', $('sReqT2').checked ? 'true' : 'false')
+    ]);
+    st.computed = null; notify('تم حفظ شروط النجاح المرنة ✓', 'success'); boot();
+  } catch (e) { notify(e.message, 'error'); }
+}
+async function saveSchoolSettings() {
+  try {
+    await Promise.all([
+      upsertSetting('school_name', $('gSchool').value.trim()), upsertSetting('admin_dir', $('gDir').value.trim()),
+      upsertSetting('academic_year', $('gYear').value.trim()), upsertSetting('principal_name', $('gPrin').value.trim()),
+      upsertSetting('control_head_name', $('gHead').value.trim()), upsertSetting('announcement', $('gAnn').value.trim()),
+      upsertSetting('allow_teacher_edit', $('gAllowEdit').checked ? 'true' : 'false')
+    ]);
+    notify('تم حفظ بيانات المدرسة ✓', 'success'); boot();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+// ===== 1. رصد الكنترول (ديناميكي + وضع السري + منازل) =====
+async function loadExamSheet() {
+  const term = $('ceTerm').value, grade = $('ceGrade').value, cls = $('ceClass').value, subject = $('ceSubject').value, secMode = $('ceSecret').checked;
+  if (!grade || !subject) return notify('اختر الصف والمادة أولاً', 'warning');
+  try {
+    const { data, error } = await SB.rpc('control_get_exam_sheet', { p_token: st.ctrlToken, p_term: term, p_grade: grade, p_class: cls, p_subject: subject });
+    if (error) throw error;
+    if (secMode) data.students = data.students.slice().sort((a,b) => (Number(a.secret)||999999) - (Number(b.secret)||999999));
+    data.secMode = secMode; st.ce = data;
+    $('ceSaveBtn').classList.remove('hidden'); $('ceTools').classList.remove('hidden');
+    const comps = Array.isArray(data.exam_components) && data.exam_components.length ? data.exam_components : [{ key: 'obj', label: 'تحريري', max: data.exam_max }];
+    const maxTot = Number(data.eval_max) + Number(data.exam_max);
+    $('ceMeta').innerHTML = `${secMode?'<span class="badge info">🔒 وضع السري</span> • ':''}الطلاب: <b>${data.students.length}</b> • التقييم: <b>${data.eval_max}</b> • النظري: <b>${data.exam_max}</b> (${comps.map(c=>`${c.label}:${c.max}`).join(' + ')}) • النجاح: <b>${data.min_total_pct}%</b>`;
+
+    const rows = data.students.map((s, i) => {
+      const isMan = s.system === 'منازل';
+      const ev = isMan ? '' : (s.eval_score ?? '');
+      const calc = calcRow(ev, s.exam_score || '', data, isMan);
+      const idCols = secMode ? `<td><b>${esc(s.secret || ('بدون سري #' + s.code))}</b></td>`
+        : `<td style="color:var(--muted)">${esc(s.seat_no || s.code)}</td><td class="name">${esc(s.name)}${isMan?' <span class="badge warn">منازل</span>':''}${s.inclusion?' <span class="badge info">دمج</span>':''}</td><td><b>${esc(s.class_name||'—')}</b></td>`;
+      let exCols;
+      if (isMan) {
+        exCols = `<td colspan="${comps.length + 1}"><input class="input ce-man" style="width:92px;text-align:center;font-weight:700;background:#fffbeb" data-i="${i}" data-sid="${s.id}" data-orig="${esc(s.exam_score||'')}" value="${esc(s.exam_score||'')}" placeholder="منازل 0-${maxTot}"></td>`;
+      } else {
+        exCols = comps.map(c => {
+          const cv = (s.components || {})[c.key] ?? (comps.length === 1 ? (s.exam_score || '') : '');
+          return `<td><input class="input ce-c" style="width:66px;text-align:center;font-weight:700" data-i="${i}" data-sid="${s.id}" data-ck="${esc(c.key)}" data-max="${c.max}" data-orig="${esc(cv)}" value="${esc(cv)}" placeholder="0-${c.max}"></td>`;
+        }).join('') + `<td class="ce-ex"><b>${esc(s.exam_score || '—')}</b></td>`;
+      }
+      const txt = secMode ? String(s.secret||'') : `${s.name} ${s.code} ${s.seat_no} ${s.class_name}`.toLowerCase();
+      return `<tr data-i="${i}" data-sid="${s.id}" data-man="${isMan?1:0}" data-st="${calc.code}" data-txt="${esc(txt)}"><td>${i+1}</td>${idCols}<td>${isMan?'<span class="badge warn">منازل</span>':`<b>${ev===''?'—':ev}</b>`}</td>${exCols}<td class="ce-tot"><b>${calc.tot}</b></td><td class="ce-st">${calc.badge}</td></tr>`;
+    }).join('');
+    const thId = secMode ? '<th>الرقم السري 🔒</th>' : '<th>الجلوس/الكود</th><th>اسم الطالب</th><th>الفصل</th>';
+    const thEx = comps.map(c => `<th>${esc(c.label)} (${c.max})</th>`).join('') + `<th>النظري (${data.exam_max})</th>`;
+    $('ceWrap').innerHTML = `<table id="ceTbl"><thead><tr><th>م</th>${thId}<th>التقييم (${data.eval_max})</th>${thEx}<th>المجموع (${maxTot})</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>`;
+    refreshCeKpis();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+function calcRow(ev, ex, d, isMan) {
+  if (!isMan && ev === '' && ex === '') return { tot: '—', code: 'empty', badge: '<span class="badge gray">—</span>' };
+  if (isMan && ex === '') return { tot: '—', code: 'empty', badge: '<span class="badge gray">—</span>' };
+  const maxTot = Number(d.eval_max) + Number(d.exam_max);
+  if (ex === 'غ') return { tot: isMan ? 0 : (ev===''?0:Number(ev)), code: 'abs', badge: '<span class="badge err">غائب نظري (دور ثانٍ)</span>' };
+  const tot = isMan ? Number(ex) : Math.round(((ev===''?0:Number(ev)) + (ex===''?0:Number(ex))) * 10) / 10;
+  const okTot = tot >= maxTot * (Number(d.min_total_pct) / 100);
+  const okEx = isMan || Number(d.min_exam_pct) <= 0 || ex === '' || Number(ex) >= Number(d.exam_max) * (Number(d.min_exam_pct) / 100);
+  if (okTot && okEx) return { tot, code: 'pass', badge: '<span class="badge ok">ناجح ✓</span>' };
+  return { tot, code: 'fail', badge: `<span class="badge err">${!okEx ? 'ورقة امتحانية' : 'دور ثانٍ'}</span>` };
+}
+
+function refreshCeKpis() {
+  let tot = 0, ent = 0, pass = 0, fail = 0, abs = 0;
+  document.querySelectorAll('#ceTbl tbody tr').forEach(tr => {
+    tot++; const c = tr.dataset.st;
+    const exTxt = tr.querySelector('.ce-man')?.value || tr.querySelector('.ce-ex')?.textContent || '';
+    if (exTxt && exTxt !== '—') ent++;
+    if (c === 'pass') pass++; else if (c === 'abs') { abs++; fail++; } else if (c === 'fail') fail++;
+  });
+  $('ceKpis').innerHTML = `<span class="badge info">مرصود: ${ent}/${tot}</span><span class="badge ok">ناجح: ${pass}</span><span class="badge err">دور ثانٍ: ${fail}</span>` + (abs ? `<span class="badge warn">غياب نظري: ${abs}</span>` : '');
+}
+
+$('ceWrap').oninput = e => {
+  const inp = e.target; if (!st.ce || (!inp.classList.contains('ce-c') && !inp.classList.contains('ce-man'))) return;
+  const tr = inp.closest('tr'), i = +tr.dataset.i, d = st.ce, isMan = tr.dataset.man === '1';
+  const ev = isMan ? '' : (d.students[i].eval_score ?? '');
+  let exVal = '';
+  if (isMan) {
+    const v = normG(inp.value), ok = validG(v, Number(d.eval_max)+Number(d.exam_max));
+    inp.style.borderColor = ok ? '' : '#dc2626'; exVal = ok ? v : '';
+  } else {
+    let sum = 0, any = false, hasAbs = false, allOk = true;
+    tr.querySelectorAll('.ce-c').forEach(el => {
+      const v = normG(el.value), ok = validG(v, Number(el.dataset.max));
+      el.style.borderColor = ok ? '' : '#dc2626';
+      if (!ok) allOk = false;
+      else if (v === 'غ') { hasAbs = true; any = true; }
+      else if (v !== '') { sum += Number(v); any = true; }
+    });
+    if (allOk && any) exVal = hasAbs ? 'غ' : String(Math.round(sum * 10) / 10);
+    tr.querySelector('.ce-ex').innerHTML = `<b>${esc(exVal || '—')}</b>`;
+  }
+  const calc = calcRow(ev, exVal, d, isMan);
+  tr.dataset.st = calc.code; tr.querySelector('.ce-tot').innerHTML = `<b>${calc.tot}</b>`; tr.querySelector('.ce-st').innerHTML = calc.badge;
+  refreshCeKpis();
+};
+
+$('ceWrap').addEventListener('paste', e => {
+  const inp = e.target; if (!st.ce || (!inp.classList.contains('ce-c') && !inp.classList.contains('ce-man'))) return;
+  const clip = (e.clipboardData || window.clipboardData).getData('text');
+  if (!clip || !clip.includes('\n')) return;
+  e.preventDefault();
+  const lines = clip.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n').filter(Boolean);
+  const start = +inp.dataset.i, ck = inp.dataset.ck;
+  lines.forEach((ln, dr) => {
+    const sel = inp.classList.contains('ce-man') ? `#ceTbl .ce-man[data-i="${start+dr}"]` : `#ceTbl .ce-c[data-i="${start+dr}"][data-ck="${ck}"]`;
+    const el = document.querySelector(sel);
+    if (el) { el.value = normG(ln.split('\t')[0]); el.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+  notify(`تم لصق ${lines.length} درجة من Excel ✓`, 'success');
+});
+
+function fltCe() {
+  const q = $('ceSearch').value.trim().toLowerCase(), f = $('ceFlt').value;
+  document.querySelectorAll('#ceTbl tbody tr').forEach(tr => {
+    let ok = !q || (tr.dataset.txt||'').includes(q);
+    if (ok && f === 'empty') ok = tr.dataset.st === 'empty';
+    else if (ok && f === 'abs') ok = tr.dataset.st === 'abs';
+    else if (ok && f === 'fail') ok = tr.dataset.st === 'fail' || tr.dataset.st === 'abs';
+    tr.style.display = ok ? '' : 'none';
+  });
+}
+$('ceSearch').oninput = fltCe; $('ceFlt').onchange = fltCe;
+
+async function saveExamSheet() {
+  if (!st.ce) return;
+  const d = st.ce, changes = [];
+  for (const tr of document.querySelectorAll('#ceTbl tbody tr')) {
+    const sid = tr.dataset.sid, isMan = tr.dataset.man === '1';
+    if (isMan) {
+      const el = tr.querySelector('.ce-man'), v = normG(el.value);
+      if (!validG(v, Number(d.eval_max)+Number(d.exam_max))) return notify('قيمة منازل غير صحيحة', 'error');
+      if (v !== (el.dataset.orig || '')) changes.push({ student_id: sid, exam_score: v, components: {} });
+    } else {
+      const comps = {}; let sum = 0, any = false, hasAbs = false, dirty = false;
+      for (const el of tr.querySelectorAll('.ce-c')) {
+        const v = normG(el.value);
+        if (!validG(v, Number(el.dataset.max))) return notify('قيمة غير صحيحة في ' + el.dataset.ck, 'error');
+        if (v !== (el.dataset.orig || '')) dirty = true;
+        if (v !== '') { comps[el.dataset.ck] = v; any = true; if (v === 'غ') hasAbs = true; else sum += Number(v); }
+      }
+      if (dirty) changes.push({ student_id: sid, exam_score: any ? (hasAbs ? 'غ' : String(Math.round(sum*10)/10)) : '', components: comps });
+    }
+  }
+  if (!changes.length) return notify('لا توجد تعديلات للحفظ', 'info');
+  $('ceSaveBtn').disabled = true;
+  try {
+    const { data, error } = await SB.rpc('control_save_exam_sheet', { p_token: st.ctrlToken, p_term: d.term, p_grade: d.grade, p_subject: d.subject, p_changes: changes });
+    if (error) throw error;
+    notify(`تم حفظ ${data.written} درجة في الكنترول ✓`, 'success');
+    st.computed = null;
+    loadExamSheet();
+  } catch (e) { notify(e.message, 'error'); }
+  finally { $('ceSaveBtn').disabled = false; }
+}
+
+// ===== 2 & 3. محرك حساب النتائج والأوائل والإحصائيات =====
+async function computeAll(gradeOverride, modeOverride) {
+  const grade = gradeOverride !== undefined ? gradeOverride : $('anGrade').value;
+  const { data, error } = await SB.rpc('control_get_results_dataset', { p_token: st.ctrlToken, p_grade: grade || '' });
+  if (error) throw error;
+  const S = data.settings || {}, mode = modeOverride || S.ctrl_year_mode || 't1';
+  const t1p = S.ctrl_t1_period || 'WF', t2p = S.ctrl_t2_period || 'WF2';
+  const minTot = Number(S.ctrl_min_total_pct || 50), minEx = Number(S.ctrl_min_exam_pct || 30), reqT2 = S.ctrl_require_t2_attend !== 'false';
+  const evMap = {}, exMap = {}, srMap = {};
+  (data.eval_summary || []).forEach(x => { evMap[`${x.sid}|${x.pc}|${x.sub}`] = x; });
+  (data.control_grades || []).forEach(x => { exMap[`${x.sid}|${x.term}|${x.sub}`] = x.score; });
+  (data.second_round || []).forEach(x => { srMap[`${x.sid}|${x.sub}`] = x.score; });
+
+  const subsByG = {};
+  (data.subjects || []).forEach(s => (subsByG[s.grade] = subsByG[s.grade] || []).push(s));
+
+  const results = (data.students || []).map(st => {
+    const subs = subsByG[st.grade] || [], isMan = st.system === 'منازل';
+    let grand = 0, grandMax = 0, examAbs = 0, evalAbs = 0;
+    const failed = [], stillFailed = [], subScores = {};
+    subs.forEach(sub => {
+      const e1 = isMan ? null : evMap[`${st.id}|${t1p}|${sub.subject}`];
+      const e2 = isMan ? null : evMap[`${st.id}|${t2p}|${sub.subject}`];
+      const x1 = exMap[`${st.id}|T1|${sub.subject}`] || '', x2 = exMap[`${st.id}|T2|${sub.subject}`] || '';
+      evalAbs += Number(e1?.abs || 0) + Number(e2?.abs || 0);
+      examAbs += (x1 === 'غ' ? 1 : 0) + (x2 === 'غ' ? 1 : 0);
+      const ev1 = e1 ? Math.round(Number(e1.raw70) * (Number(sub.eval_max) / 70) * 10) / 10 : '';
+      const ev2 = e2 ? Math.round(Number(e2.raw70) * (Number(sub.eval_max) / 70) * 10) / 10 : '';
+      const tVal = (ev, ex) => isMan ? (ex && ex !== 'غ' ? Number(ex) : 0) : ((ev === '' ? 0 : Number(ev)) + (ex && ex !== 'غ' ? Number(ex) : 0));
+      const maxOne = Number(sub.eval_max) + Number(sub.exam_max);
+      let score = 0, maxS = maxOne, hasData = false, exRule = '';
+      if (mode === 't1') { hasData = ev1 !== '' || x1 !== ''; score = tVal(ev1, x1); exRule = x1; }
+      else if (mode === 't2') { hasData = ev2 !== '' || x2 !== ''; score = tVal(ev2, x2); exRule = x2; }
+      else if (mode === 'avg') { hasData = ev1 !== '' || ev2 !== '' || x1 !== '' || x2 !== ''; score = Math.round(((tVal(ev1,x1)+tVal(ev2,x2))/2)*10)/10; exRule = x2; }
+      else { hasData = ev1 !== '' || ev2 !== '' || x1 !== '' || x2 !== ''; score = Math.round((tVal(ev1,x1)+tVal(ev2,x2))*10)/10; maxS = maxOne * 2; exRule = x2; }
+
+      const pp = Number(sub.pass_pct || 0) || minTot, reasons = [];
+      if (hasData) {
+        if (exRule === 'غ') reasons.push('غياب الامتحان النظري');
+        else {
+          if (score < maxS * (pp / 100)) reasons.push(`المجموع < ${pp}%`);
+          if (!isMan && minEx > 0 && exRule !== '' && Number(exRule) < Number(sub.exam_max) * (minEx / 100)) reasons.push(`ورقة امتحانية < ${minEx}%`);
+        }
+        if ((mode === 'avg' || mode === 'sum') && reqT2 && x2 === 'غ' && !reasons.includes('غياب الامتحان النظري')) reasons.push('غياب ت2');
+      }
+      const srVal = srMap[`${st.id}|${sub.subject}`] || '';
+      if (reasons.length) {
+        failed.push({ subject: sub.subject, score, max: maxS, reason: reasons.join(' + '), sr: srVal });
+        const srOk = srVal !== '' && srVal !== 'غ' && Number(srVal) >= maxOne * (pp / 100);
+        if (!srOk) stillFailed.push(sub.subject);
+      }
+      if (sub.in_total) { grand += score; grandMax += maxS; }
+      subScores[sub.subject] = { eval1: isMan ? 'منازل' : ev1, exam1: x1, eval2: isMan ? 'منازل' : ev2, exam2: x2, score: hasData ? score : '', max: maxS, pass: hasData && !reasons.length, reason: reasons.join(' + '), inTotal: sub.in_total, sr: srVal };
+    });
+    grand = Math.round(grand * 10) / 10;
+    const pct = grandMax ? Math.round(grand / grandMax * 1000) / 10 : 0;
+    const hasAny = Object.values(subScores).some(x => x.score !== '');
+    const status = !hasAny ? 'incomplete' : (!failed.length ? 'pass' : 'fail');
+    const isRep = /معيد|راسب/.test(st.enroll || '');
+    const finalStatus = !hasAny ? 'غير مكتمل' : (!stillFailed.length ? 'ناجح ومنقول' : (isRep ? 'محول منازل' : 'باقٍ للإعادة'));
+    return { ...st, total: grand, max: grandMax, pct, status, finalStatus, failed, stillFailed, examAbs, evalAbs, subScores };
+  });
+
+  const ranked = results.slice().sort((a,b) => (a.status==='pass'?0:1)-(b.status==='pass'?0:1) || b.total - a.total);
+  ranked.forEach((r, i) => { r.rank = r.status === 'pass' ? i + 1 : 0; });
+  return { mode, settings: S, subjects: data.subjects || [], subsByG, results };
+}
+
+async function computeAnalytics() {
+  try {
+    const out = await computeAll($('anGrade').value, $('anMode').value);
+    st.computed = out;
+    const list = out.results, pass = list.filter(x => x.status === 'pass'), fail = list.filter(x => x.status === 'fail');
+    const pct = list.length ? Math.round(pass.length / list.length * 1000) / 10 : 0;
+    $('anKpis').innerHTML = `<div class="kpi"><b>${list.length}</b><span>إجمالي الطلاب</span></div><div class="kpi"><b style="color:var(--ok)">${pass.length}</b><span>ناجحون</span></div><div class="kpi"><b style="color:var(--err)">${fail.length}</b><span>دور ثانٍ</span></div><div class="kpi"><b>${pct}%</b><span>نسبة النجاح</span></div>`;
+    const top = pass.slice().sort((a,b)=>b.total-a.total).slice(0,20);
+    $('anTop').innerHTML = top.length ? top.map((x,i)=>`<tr><td><b>#${i+1}</b></td><td class="name">${esc(x.name)}</td><td>${esc(x.class_name||'—')}</td><td><b>${x.total}</b>/${x.max}</td><td><span class="badge ok">${x.pct}%</span></td></tr>`).join('') : '<tr><td colspan="5">لا توجد نتائج بعد</td></tr>';
+    const abs = list.filter(x=>x.examAbs>0||x.evalAbs>0).sort((a,b)=>b.examAbs-a.examAbs||b.evalAbs-a.evalAbs).slice(0,80);
+    $('anAbs').innerHTML = abs.length ? abs.map((x,i)=>`<tr><td>${i+1}</td><td class="name">${esc(x.name)}</td><td>${esc(x.class_name||'—')}</td><td>${x.examAbs?`<span class="badge err">${x.examAbs}</span>`:'0'}</td><td>${x.evalAbs?`<span class="badge warn">${x.evalAbs}</span>`:'0'}</td></tr>`).join('') : '<tr><td colspan="5">لا توجد حالات غياب</td></tr>';
+    $('anRisk').innerHTML = fail.length ? fail.slice(0,120).map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.code)}</td><td class="name">${esc(x.name)}</td><td>${esc(x.class_name||'—')}</td><td>${esc(x.system)} / ${esc(x.enroll)}</td><td style="text-align:right">${x.failed.map(f=>`<span class="badge err" style="margin:2px">${esc(f.subject)}: ${esc(f.reason)}</span>`).join('')}</td><td><b>${esc(x.finalStatus)}</b></td></tr>`).join('') : '<tr><td colspan="7">🎉 لا يوجد طلاب دور ثانٍ</td></tr>';
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+function openSecondRoundCommittees() {
+  if (!st.computed) return notify('اضغط "حساب التقارير" أولاً', 'warning');
+  const map = {};
+  st.computed.results.forEach(r => r.failed.forEach(f => (map[f.subject] = map[f.subject] || []).push({ ...r, reason: f.reason, fScore: f.score, fMax: f.max })));
+  const subs = Object.keys(map);
+  if (!subs.length) return modal('📋 لجان الدور الثاني', '<p style="text-align:center">🎉 لا يوجد طلاب دور ثانٍ في أي مادة!</p>');
+  const html = subs.map(s => `<h4 style="color:var(--pri);margin:12px 0 6px">📖 ${esc(s)} (${map[s].length} طالب)</h4><table><thead><tr><th>م</th><th>الجلوس/الكود</th><th>الاسم</th><th>الفصل</th><th>الدرجة</th><th>السبب</th></tr></thead><tbody>${map[s].map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.seat_no||x.code)}</td><td class="name">${esc(x.name)}</td><td>${esc(x.class_name||'—')}</td><td>${x.fScore}/${x.fMax}</td><td>${esc(x.reason)}</td></tr>`).join('')}</tbody></table>`).join('');
+  modal('📋 لجان الدور الثاني حسب المادة', html, [{ text: '🖨️ طباعة', cls: 'ok', onClick: () => { const w = window.open('','_blank'); w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><style>body{font-family:Tahoma;padding:16px}table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px}th,td{border:1px solid #334155;padding:5px;text-align:center}th{background:#0f766e;color:#fff}</style></head><body><h2>كشوف لجان الدور الثاني</h2>${html}</body></html>`); w.document.close(); w.print(); } }, { text: 'إغلاق', cls: 'ghost' }]);
+}
+
+function openOfficialStats() {
+  if (!st.computed) return notify('اضغط "حساب التقارير" أولاً', 'warning');
+  const out = st.computed, S = out.settings, list = out.results;
+  const isB = g => /بنون|ذكر|بنين/.test(g||''), isG = g => /بنات|أنث|انث/.test(g||'');
+  const mk = () => ({ b: 0, g: 0, t: 0 }), bump = (o, gen) => { o.t++; if (isB(gen)) o.b++; else if (isG(gen)) o.g++; };
+  const sc = { enr: mk(), abs: mk(), pre: mk(), lt50: mk(), b50: mk(), g70: mk(), pass: mk(), sr: mk(), ap: mk(), ar: mk(), am: mk() };
+  list.forEach(r => {
+    bump(sc.enr, r.gender);
+    if (r.examAbs > 0 && r.status !== 'pass') bump(sc.abs, r.gender); else bump(sc.pre, r.gender);
+    if (r.pct < 50) bump(sc.lt50, r.gender); else if (r.pct < 70) bump(sc.b50, r.gender); else bump(sc.g70, r.gender);
+    if (r.status === 'pass') bump(sc.pass, r.gender); else if (r.status === 'fail') bump(sc.sr, r.gender);
+    if (r.finalStatus === 'ناجح ومنقول') bump(sc.ap, r.gender); else if (r.finalStatus === 'باقٍ للإعادة') bump(sc.ar, r.gender); else if (r.finalStatus === 'محول منازل') bump(sc.am, r.gender);
+  });
+  const subNames = [...new Set(out.subjects.map(x => x.subject))];
+  const subRows = subNames.map(sn => {
+    const o = { e: mk(), p: mk(), a: mk(), ok: mk(), f: mk() };
+    list.forEach(r => {
+      const s = r.subScores[sn]; if (!s) return;
+      bump(o.e, r.gender);
+      const isA = (out.mode === 't1' ? s.exam1 === 'غ' : s.exam2 === 'غ');
+      if (isA) bump(o.a, r.gender); else bump(o.p, r.gender);
+      if (s.pass) bump(o.ok, r.gender); else if (s.score !== '') bump(o.f, r.gender);
+    });
+    const pct = o.p.t ? Math.round(o.ok.t / o.p.t * 1000) / 10 : 0;
+    return `<tr><td class="name">${esc(sn)}</td><td>${o.e.b}</td><td>${o.e.g}</td><td><b>${o.e.t}</b></td><td>${o.p.t}</td><td>${o.a.t}</td><td>${o.ok.b}</td><td>${o.ok.g}</td><td><b>${o.ok.t}</b></td><td>${o.f.t}</td><td><b>${pct}%</b></td></tr>`;
+  }).join('');
+  const html = `<h4 style="color:var(--pri)">إحصائية المدرسة العامة (بنون / بنات / جملة)</h4>
+    <table><thead><tr><th>البيان</th><th>مقيد</th><th>غائب</th><th>حاضر</th><th>&lt;50%</th><th>50-70%</th><th>70%+</th><th>ناجح</th><th>دور ثانٍ</th><th>منقول</th><th>إعادة</th><th>محول منازل</th></tr></thead><tbody>
+    <tr><td><b>بنون</b></td><td>${sc.enr.b}</td><td>${sc.abs.b}</td><td>${sc.pre.b}</td><td>${sc.lt50.b}</td><td>${sc.b50.b}</td><td>${sc.g70.b}</td><td>${sc.pass.b}</td><td>${sc.sr.b}</td><td>${sc.ap.b}</td><td>${sc.ar.b}</td><td>${sc.am.b}</td></tr>
+    <tr><td><b>بنات</b></td><td>${sc.enr.g}</td><td>${sc.abs.g}</td><td>${sc.pre.g}</td><td>${sc.lt50.g}</td><td>${sc.b50.g}</td><td>${sc.g70.g}</td><td>${sc.pass.g}</td><td>${sc.sr.g}</td><td>${sc.ap.g}</td><td>${sc.ar.g}</td><td>${sc.am.g}</td></tr>
+    <tr style="background:#f0fdfa"><td><b>الجملة</b></td><td><b>${sc.enr.t}</b></td><td><b>${sc.abs.t}</b></td><td><b>${sc.pre.t}</b></td><td><b>${sc.lt50.t}</b></td><td><b>${sc.b50.t}</b></td><td><b>${sc.g70.t}</b></td><td><b>${sc.pass.t}</b></td><td><b>${sc.sr.t}</b></td><td><b>${sc.ap.t}</b></td><td><b>${sc.ar.t}</b></td><td><b>${sc.am.t}</b></td></tr></tbody></table>
+    <h4 style="color:var(--pri);margin-top:14px">النسبة العامة لكل مادة</h4>
+    <table><thead><tr><th>المادة</th><th>مقيد ب</th><th>مقيد ن</th><th>جملة</th><th>حاضر</th><th>غائب</th><th>ناجح ب</th><th>ناجح ن</th><th>جملة ناجح</th><th>دور ثانٍ</th><th>%</th></tr></thead><tbody>${subRows}</tbody></table>`;
+  modal('🏛️ الإحصائية الرسمية للإدارة التعليمية', html, [
+    { text: '🖨️ طباعة رسمية', cls: 'ok', onClick: () => {
+      const w = window.open('','_blank');
+      w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><style>body{font-family:Tahoma;padding:16px}@page{size:A4 landscape;margin:10mm}table{width:100%;border-collapse:collapse;font-size:11.5px;margin-bottom:14px}th,td{border:1px solid #334155;padding:5px;text-align:center}th{background:#0f766e;color:#fff}.sg{display:flex;justify-content:space-between;margin-top:24px;font-weight:700}</style></head><body><h2 style="text-align:center;color:#0f766e">إدارة ${esc(S.admin_dir||'')} — ${esc(S.school_name||'')} (${esc(S.academic_year||'')})</h2>${html}<div class="sg"><span>رئيس لجنة النظام والمراقبة: ${esc(S.control_head_name||'..........')}</span><span>مدير المدرسة: ${esc(S.principal_name||'..........')}</span></div></body></html>`);
+      w.document.close(); w.print();
+    }},
+    { text: 'إغلاق', cls: 'ghost' }
+  ]);
+}
+
+async function exportOfficialExcel() {
+  try {
+    const out = await computeAll($('resGrade').value, $('sMode').value);
+    const subs = [...new Set(out.subjects.map(x => x.subject))];
+    const hdr = ['الكود','الجلوس','الاسم','الصف','الفصل','النظام','القيد',...subs,'المجموع','النسبة %','الترتيب','النتيجة','بعد الدورين','مواد الدور الثاني'];
+    const rows = out.results.map(r => [r.code, r.seat_no, r.name, r.grade, r.class_name, r.system, r.enroll, ...subs.map(s => r.subScores[s]?.score ?? ''), r.total, r.pct+'%', r.rank||'', r.status==='pass'?'ناجح':(r.status==='fail'?'دور ثانٍ':'غير مكتمل'), r.finalStatus, r.failed.map(f=>f.subject).join('، ')]);
+    dlCsv('النتيجة_الرسمية_' + out.mode, hdr, rows);
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+async function printBatchCerts() {
+  try {
+    const out = await computeAll($('resGrade').value, $('sMode').value), S = out.settings;
+    const list = out.results.slice(0, 120);
+    if (!list.length) return notify('لا يوجد طلاب', 'warning');
+    const w = window.open('','_blank');
+    const cards = list.map(r => {
+      const subs = out.subsByG[r.grade] || [];
+      const rows = subs.map(s => { const sc = r.subScores[s.subject] || {}; return `<tr><td style="text-align:right;font-weight:700">${esc(s.subject)}${s.in_total?'':' *'}</td><td>${esc(sc.score===''?'—':sc.score)}</td><td>${sc.max||100}</td><td>${sc.pass?'ناجح':esc(sc.reason||'—')}</td></tr>`; }).join('');
+      return `<div class="cert"><div class="hd"><span>إدارة ${esc(S.admin_dir||'')} — ${esc(S.school_name||'')}</span><span>${esc(S.academic_year||'')}</span></div><div class="mt"><span>الطالب: <b>${esc(r.name)}</b></span><span>الجلوس: <b>${esc(r.seat_no||r.code)}</b></span><span>الفصل: <b>${esc(r.class_name||'—')}</b></span><span>النظام: <b>${esc(r.system)}</b></span></div><table><thead><tr><th>المادة (* غير مضافة)</th><th>الدرجة</th><th>الكبرى</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table><div class="mt"><span>المجموع: <b>${r.total}/${r.max} (${r.pct}%)</b></span><span>النتيجة: <b>${esc(r.finalStatus)}</b></span></div><div class="sg"><span>رئيس الكنترول: ${esc(S.control_head_name||'.......')}</span><span>مدير المدرسة: ${esc(S.principal_name||'.......')}</span></div></div>`;
+    }).join('');
+    w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><style>body{font-family:Tahoma;padding:8px}@page{size:A4;margin:8mm}.cert{border:2px solid #0f766e;border-radius:8px;padding:10px;margin-bottom:12px;page-break-inside:avoid}.hd,.mt,.sg{display:flex;justify-content:space-between;font-size:11.5px;margin:4px 0;flex-wrap:wrap}.hd{font-weight:700;color:#0f766e;border-bottom:1px solid #cbd5e1;padding-bottom:4px}table{width:100%;border-collapse:collapse;font-size:11px;margin:6px 0}th,td{border:1px solid #64748b;padding:3px 5px;text-align:center}th{background:#f1f5f9}.sg{font-weight:700;margin-top:8px}</style></head><body>${cards}</body></html>`);
+    w.document.close(); w.print();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+// ===== الدور الثاني =====
+async function loadSecondRound() {
+  const g = $('srGrade').value, sub = $('srSub').value;
+  if (!g || !sub) return notify('اختر الصف والمادة', 'warning');
+  try {
+    const out = await computeAll(g, $('sMode').value);
+    const subRule = (out.subsByG[g] || []).find(x => x.subject === sub) || { eval_max: 70, exam_max: 30, pass_pct: 50 };
+    const maxS = Number(subRule.eval_max) + Number(subRule.exam_max);
+    const list = out.results.filter(r => r.failed.some(f => f.subject === sub)).map(r => ({ ...r, f: r.failed.find(f => f.subject === sub) }));
+    st.sr = { g, sub, maxS, list };
+    if (!list.length) { $('srSaveBtn').classList.add('hidden'); $('srWrap').innerHTML = '<div style="text-align:center;padding:24px">🎉 لا يوجد طلاب دور ثانٍ في هذه المادة</div>'; return; }
+    $('srSaveBtn').classList.remove('hidden');
+    $('srWrap').innerHTML = `<table id="srTbl"><thead><tr><th>م</th><th>الجلوس/الكود</th><th>الاسم</th><th>الفصل</th><th>القيد</th><th>السبب</th><th>درجة الدور الثاني (${maxS})</th><th>بعد الدورين</th></tr></thead><tbody>${
+      list.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.seat_no||r.code)}</td><td class="name">${esc(r.name)}</td><td>${esc(r.class_name||'—')}</td><td>${esc(r.enroll)}</td><td style="color:var(--err)">${esc(r.f.reason)}</td><td><input class="input sr-in" style="width:80px;text-align:center;font-weight:700" data-sid="${r.id}" data-orig="${esc(r.f.sr||'')}" value="${esc(r.f.sr||'')}"></td><td><b>${esc(r.finalStatus)}</b></td></tr>`).join('')
+    }</tbody></table>`;
+  } catch (e) { notify(e.message, 'error'); }
+}
+async function saveSecondRound() {
+  const changes = [];
+  for (const el of document.querySelectorAll('#srTbl .sr-in')) {
+    const v = normG(el.value);
+    if (!validG(v, st.sr.maxS)) return notify('قيمة غير صحيحة', 'error');
+    if (v !== (el.dataset.orig||'')) changes.push({ student_id: el.dataset.sid, score: v });
+  }
+  if (!changes.length) return notify('لا توجد تعديلات', 'info');
+  const { error } = await SB.rpc('control_save_second_round', { p_token: st.ctrlToken, p_subject: st.sr.sub, p_changes: changes });
+  if (error) return notify(error.message, 'error');
+  notify('تم حفظ درجات الدور الثاني ✓', 'success'); loadSecondRound();
+}
+
+// ===== 4. المعلمون وأعضاء الكنترول والإسنادات =====
+let _users = [];
+async function loadUsersAndAssigns() {
+  const [{ data: us }, { data: asg }] = await Promise.all([
+    SB.from('grading_users').select('id,username,full_name,role,phone,is_active').order('full_name'),
+    SB.from('grading_assignments').select('id,teacher_id,subject,grade,class_name,is_active').eq('is_active', true).order('grade').order('class_name')
+  ]);
+  _users = us || [];
+  const uMap = Object.fromEntries(_users.map(u => [u.id, u.full_name]));
+  $('usersBody').innerHTML = _users.map((u, i) => `<tr><td>${i+1}</td><td class="name">${esc(u.full_name)}</td><td>${esc(u.username)}</td><td><span class="badge ${u.role==='control'?'info':'gray'}">${u.role==='control'?'🎯 كنترول':'معلم'}</span></td><td>${esc(u.phone||'—')}</td><td><label class="sw"><input type="checkbox" ${u.is_active?'checked':''} onchange="toggleUser('${u.id}',this)"><span></span></label></td><td><button class="btn ghost sm" onclick="resetUserPw('${u.id}','${esc(u.full_name)}')">🔑</button> <button class="btn ghost sm" onclick="openAssignModal('${u.id}')">➕</button> <button class="btn err sm" onclick="delUser('${u.id}','${esc(u.full_name)}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="7">لا يوجد مستخدمون بعد — اضغط إضافة معلم</td></tr>';
+  $('assignsBody').innerHTML = (asg || []).map((a, i) => `<tr><td>${i+1}</td><td class="name">${esc(uMap[a.teacher_id]||'—')}</td><td>${esc(a.subject)}</td><td>${esc(a.grade)}</td><td><b>${esc(a.class_name)}</b></td><td><button class="btn err sm" onclick="delAssign('${a.id}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="6">لا توجد إسنادات بعد</td></tr>';
+}
+async function toggleUser(id, el) { const { error } = await SB.from('grading_users').update({ is_active: el.checked }).eq('id', id); if (error) { el.checked = !el.checked; notify(error.message,'error'); } }
+async function delUser(id, nm) { if (!confirm('حذف ' + nm + '؟')) return; await SB.from('grading_users').delete().eq('id', id); notify('تم الحذف ✓','success'); loadUsersAndAssigns(); }
+async function delAssign(id) { if (!confirm('إلغاء الإسناد؟')) return; await SB.from('grading_assignments').delete().eq('id', id); loadUsersAndAssigns(); }
+function openAddUserModal() {
+  modal('➕ إضافة معلم / عضو كنترول', '<div class="field"><label>الاسم</label><input class="input" id="nuN"></div><div class="field"><label>اسم المستخدم</label><input class="input" id="nuU" dir="ltr"></div><div class="field"><label>كلمة المرور</label><input class="input" id="nuP" dir="ltr"></div><div class="field"><label>الصلاحية</label><select class="select" id="nuR"><option value="teacher">معلم</option><option value="control">🎯 عضو كنترول</option></select></div><div class="field"><label>رقم الهاتف (اختياري)</label><input class="input" id="nuPh" dir="ltr"></div>', [
+    { text: '💾 حفظ', cls: 'ok', onClick: async (c, b) => { b.disabled = true; const { error } = await SB.rpc('admin_create_grading_user', { p_username: $('nuU').value, p_full_name: $('nuN').value, p_password: $('nuP').value, p_role: $('nuR').value, p_phone: $('nuPh').value }); b.disabled = false; if (error) return notify(error.message, 'error'); c(); notify('تمت الإضافة ✓','success'); loadUsersAndAssigns(); } },
+    { text: 'إلغاء', cls: 'ghost' }
+  ]);
+}
+function resetUserPw(id, nm) {
+  modal('🔑 تغيير كلمة سر: ' + nm, '<div class="field"><label>كلمة المرور الجديدة</label><input class="input" id="rpIn" dir="ltr"></div>', [
+    { text: 'تحديث', cls: 'ok', onClick: async (c, b) => { b.disabled = true; const { error } = await SB.rpc('admin_reset_grading_password', { p_user_id: id, p_new_pw: $('rpIn').value }); b.disabled = false; if (error) return notify(error.message,'error'); c(); notify('تم التحديث ✓','success'); } }
+  ]);
+}
+function openAssignModal(preId) {
+  const gs = st.boot.grades_list || [], subs = [...new Set((st.boot.subjects||[]).map(x=>x.subject))];
+  modal('📚 إسناد مادة لمعلم', `<div class="field"><label>المعلم</label><select class="select" id="asT">${_users.map(u=>`<option value="${u.id}" ${u.id===preId?'selected':''}>${esc(u.full_name)} (${esc(u.username)})</option>`).join('')}</select></div><div class="field"><label>المادة</label><input class="input" id="asS" list="subDl"><datalist id="subDl">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="field"><label>الصف</label><select class="select" id="asG">${gs.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div><div class="field"><label>الفصول (مفصولة بفاصلة مثل: 1/1, 1/2, 1/3)</label><input class="input" id="asC" dir="ltr" placeholder="1/1, 1/2"></div>`, [
+    { text: '💾 إسناد', cls: 'ok', onClick: async (c, b) => {
+      const cls = $('asC').value.split(/[,،\n]+/).map(x=>x.trim()).filter(Boolean);
+      if (!$('asT').value || !$('asS').value.trim() || !cls.length) return notify('أكمل البيانات','warning');
+      b.disabled = true;
+      const rows = cls.map(cl => ({ teacher_id: $('asT').value, subject: $('asS').value.trim(), grade: $('asG').value, class_name: cl, is_active: true }));
+      const { error } = await SB.from('grading_assignments').upsert(rows, { onConflict: 'teacher_id,subject,grade,class_name' });
+      b.disabled = false; if (error) return notify(error.message,'error');
+      c(); notify(`تم إسناد ${cls.length} فصل ✓`,'success'); loadUsersAndAssigns();
+    }}
+  ]);
+}
+
+// ===== 5. إدارة الأعمدة والفترات والمواد (بدون SQL!) =====
+function renderSchemaTab() {
+  $('periodsBody').innerHTML = (st.boot.periods || []).map(p => `<tr><td><b>${esc(p.code)}</b></td><td class="name">${esc(p.name)}</td><td>${p.period_type==='final'?'نهائي':'أسبوعي'}</td>
+    <td><label class="sw"><input type="checkbox" ${p.is_active?'checked':''} onchange="updPeriod('${esc(p.code)}',{is_active:this.checked})"><span></span></label></td>
+    <td><label class="sw"><input type="checkbox" ${p.is_closed?'checked':''} onchange="updPeriod('${esc(p.code)}',{is_closed:this.checked})"><span></span></label></td>
+    <td><button class="btn ghost sm" onclick="openPeriodFields('${esc(p.code)}')" title="إدارة أعمدة الفترة">⚙️</button> <button class="btn err sm" onclick="delPeriod('${esc(p.code)}')">🗑️</button></td></tr>`).join('');
+
+  $('subsBody').innerHTML = (st.boot.subjects || []).map(s => {
+    const cs = (s.exam_components || []).map(c => `<span class="badge info">${esc(c.label)}: ${c.max}</span>`).join(' ');
+    return `<tr><td>${esc(s.grade)}</td><td class="name">${esc(s.subject)}</td><td>${s.eval_max}</td><td>${cs}</td><td><b>${s.pass_pct}%</b></td><td>${s.in_total?'✅':'—'}</td><td><button class="btn ghost sm" onclick='openSubjectModal(${JSON.stringify(s)})'>✏️</button> <button class="btn err sm" onclick="delSubject('${s.id}')">🗑️</button></td></tr>`;
+  }).join('');
+}
+
+async function updPeriod(code, patch) { await SB.from('grading_periods').update(patch).eq('code', code); boot(); }
+async function delPeriod(code) { if (!confirm('حذف الفترة ' + code + ' وحقولها؟')) return; await SB.from('grading_periods').delete().eq('code', code); boot(); }
+function openAddPeriodModal() {
+  modal('➕ إضافة فترة رصد جديدة', '<div class="field"><label>الكود (مثل W11 أو WF3)</label><input class="input" id="npC" dir="ltr"></div><div class="field"><label>الاسم</label><input class="input" id="npN"></div><div class="field"><label>النوع</label><select class="select" id="npT"><option value="weekly">أسبوعي</option><option value="final">نهائي</option></select></div>', [
+    { text: '💾 إضافة', cls: 'ok', onClick: async (c) => {
+      const code = $('npC').value.trim().toUpperCase(), name = $('npN').value.trim(), type = $('npT').value;
+      if (!code || !name) return notify('أدخل الكود والاسم','warning');
+      const { error } = await SB.from('grading_periods').insert({ code, name, period_type: type, is_active: true, is_closed: false });
+      if (error) return notify(error.message,'error');
+      const defs = type === 'final' ? [['مجموع التقييم الأسبوعي',150,1],['مجموع كشكول الحصة والواجب',150,2],['مجموع السلوك والمواظبة',100,3],['الاختبار الأول',15,4],['الاختبار الثاني',15,5]] : [['التقييم الأسبوعي',15,1],['كشكول الحصة والواجب',15,2],['السلوك والمواظبة',10,3]];
+      await SB.from('grading_period_fields').insert(defs.map(d => ({ period_code: code, field_name: d[0], max_value: d[1], sort_order: d[2], is_active: true })));
+      c(); notify('تمت إضافة الفترة وحقولها ✓','success'); boot();
+    }}
+  ]);
+}
+
+async function openPeriodFields(code) {
+  const { data } = await SB.from('grading_period_fields').select('*').eq('period_code', code).order('sort_order');
+  const rowH = f => `<tr><td><input class="input pfn" value="${esc(f.field_name||'')}" placeholder="اسم العمود"></td><td><input class="input pfm" type="number" style="width:80px" value="${f.max_value||15}"></td><td><button class="btn err sm" onclick="this.closest('tr').remove()">🗑️</button></td></tr>`;
+  modal('⚙️ أعمدة التقييم للفترة: ' + code, `<table><thead><tr><th>اسم العمود (الحقل)</th><th>الدرجة العظمى</th><th>حذف</th></tr></thead><tbody id="pfB">${(data||[]).map(rowH).join('')}</tbody></table><button class="btn ghost sm" style="margin-top:10px" id="pfAdd">➕ إضافة عمود جديد</button>`, [
+    { text: '💾 حفظ الأعمدة', cls: 'ok', onClick: async (c) => {
+      const rows = [...document.querySelectorAll('#pfB tr')].map((tr, i) => ({ period_code: code, field_name: tr.querySelector('.pfn').value.trim(), max_value: Number(tr.querySelector('.pfm').value)||0, sort_order: i+1, is_active: true })).filter(x => x.field_name);
+      await SB.from('grading_period_fields').delete().eq('period_code', code);
+      if (rows.length) await SB.from('grading_period_fields').insert(rows);
+      c(); notify('تم حفظ أعمدة الفترة ✓','success'); boot();
+    }}
+  ]);
+  $('pfAdd').onclick = () => $('pfB').insertAdjacentHTML('beforeend', rowH({}));
+}
+
+function openSubjectModal(sub) {
+  const s = sub || { grade: (st.boot.grades_list||['الأول'])[0], subject: '', eval_max: 70, exam_components: [{ key: 'obj', label: 'موضوعي', max: 25 }, { key: 'essay', label: 'مقالي', max: 5 }], in_total: true, pass_pct: 50 };
+  const cRow = c => `<tr><td><input class="input ck" value="${esc(c.key||'')}" placeholder="obj" dir="ltr" style="width:80px"></td><td><input class="input cl" value="${esc(c.label||'')}" placeholder="موضوعي / عملي / شفوي"></td><td><input class="input cm" type="number" value="${c.max||0}" style="width:75px"></td><td><button class="btn err sm" onclick="this.closest('tr').remove()">🗑️</button></td></tr>`;
+  modal(sub ? ('✏️ تعديل مادة: ' + s.subject) : '➕ إضافة مادة وأعمدة امتحانها',
+    `<div class="grid2" style="gap:8px"><div class="field"><label>الصف</label><input class="input" id="smG" value="${esc(s.grade)}"></div><div class="field"><label>اسم المادة</label><input class="input" id="smS" value="${esc(s.subject)}"></div><div class="field"><label>درجة التقييمات</label><input class="input" type="number" id="smEv" value="${s.eval_max}"></div><div class="field"><label>نسبة النجاح % (الدين 70)</label><input class="input" type="number" id="smPp" value="${s.pass_pct}"></div></div>
+     <label class="row" style="gap:6px;margin-bottom:10px"><input type="checkbox" id="smTot" ${s.in_total?'checked':''}> مضافة للمجموع الكلي</label>
+     <b>أعمدة الامتحان النظري (أضف أي عمود تريده: موضوعي، مقالي، عملي، شفوي...)</b>
+     <table style="margin-top:6px"><thead><tr><th>المفتاح</th><th>اسم العمود</th><th>الدرجة</th><th>حذف</th></tr></thead><tbody id="smC">${(s.exam_components||[]).map(cRow).join('')}</tbody></table>
+     <button class="btn ghost sm" style="margin-top:8px" id="smAddC">➕ إضافة عمود امتحان</button>`, [
+    { text: '💾 حفظ المادة', cls: 'ok', onClick: async (c) => {
+      const comps = [...document.querySelectorAll('#smC tr')].map((tr,i)=>({ key: tr.querySelector('.ck').value.trim() || ('c'+i), label: tr.querySelector('.cl').value.trim(), max: Number(tr.querySelector('.cm').value)||0 })).filter(x=>x.label);
+      const exMax = comps.reduce((a,b)=>a+b.max, 0);
+      const payload = { grade: $('smG').value.trim(), subject: $('smS').value.trim(), eval_max: Number($('smEv').value)||70, exam_max: exMax, exam_components: comps, in_total: $('smTot').checked, pass_pct: Number($('smPp').value)||50 };
+      const q = sub ? SB.from('grading_subjects').update(payload).eq('id', sub.id) : SB.from('grading_subjects').insert(payload);
+      const { error } = await q; if (error) return notify(error.message,'error');
+      c(); notify('تم حفظ المادة وأعمدتها ✓','success'); boot();
+    }}
+  ]);
+  $('smAddC').onclick = () => $('smC').insertAdjacentHTML('beforeend', cRow({ key: 'col' + Date.now().toString().slice(-3), label: '', max: 5 }));
+}
+async function delSubject(id) { if (!confirm('حذف المادة من إعدادات الكنترول؟')) return; await SB.from('grading_subjects').delete().eq('id', id); boot(); }
+
+function openGenNumbersModal() {
+  modal('🔢 توليد أرقام الجلوس والأرقام السرية', `<div class="field"><label>الصف</label><select class="select" id="gnG">${(st.boot.grades_list||[]).map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div><div class="grid2" style="gap:8px"><div class="field"><label>أول رقم جلوس</label><input class="input" type="number" id="gnS" value="1001"></div><div class="field"><label>بداية سري ت1</label><input class="input" type="number" id="gn1" value="2001"></div><div class="field"><label>بداية سري ت2</label><input class="input" type="number" id="gn2" value="5001"></div></div>`, [
+    { text: '🔢 توليد', cls: 'ok', onClick: async (c) => {
+      const { data, error } = await SB.rpc('control_generate_numbers', { p_grade: $('gnG').value, p_start_seat: +$('gnS').value, p_start_s1: +$('gn1').value, p_start_s2: +$('gn2').value, p_shuffle: true });
+      if (error) return notify(error.message,'error');
+      c(); notify(`تم توليد أرقام الجلوس والسري لـ ${data.count} طالب ✓`, 'success');
+    }}
+  ]);
+}
+
+function openBulkAssignClassModal() {
+  modal('📥 توزيع الفصول والنظام الدراسي للطلاب (لصق من Excel)', '<p style="font-size:12.5px;color:var(--muted)">الصق الأعمدة من Excel بهذا الترتيب (Tab): <b>كود الطالب | الفصل | النظام (نظامي/خدمات/منازل) | الديانة (مسلم/مسيحي)</b></p><textarea class="input" id="baTxt" rows="9" style="width:100%;font-family:monospace" placeholder="468815804\t1/1\tنظامي\tمسلم"></textarea>', [
+    { text: '💾 تحديث الطلاب', cls: 'ok', onClick: async (c, b) => {
+      const lines = $('baTxt').value.trim().split(/\r?\n/).filter(Boolean);
+      if (!lines.length) return;
+      b.disabled = true; let ok = 0;
+      for (const ln of lines) {
+        const [code, cls, sys, rel] = ln.split('\t').map(x => (x||'').trim());
+        if (!code) continue;
+        const patch = {}; if (cls) patch.class_name = cls; if (sys) patch.study_system = sys; if (rel) patch.religion = rel;
+        const { error } = await SB.from('students').update(patch).eq('student_code', code);
+        if (!error) ok++;
+      }
+      b.disabled = false; c(); notify(`تم تحديث ${ok} طالب بنجاح ✓`, 'success'); boot();
+    }}
+  ]);
+}
+
+async function loadAudit() {
+  const { data } = await SB.from('grading_audit_log').select('*').order('created_at', { ascending: false }).limit(200);
+  $('auditBody').innerHTML = (data||[]).map(r => `<tr><td>${new Date(r.created_at).toLocaleString('ar-EG')}</td><td class="name">${esc(r.actor_name||r.actor_username)}</td><td>${esc(r.period_code)}</td><td>${esc(r.subject)}</td><td>${esc(r.class_name)}</td><td class="name">${esc(r.student_name)}</td><td>${esc(r.field_name)}</td><td style="color:var(--err)">${esc(r.old_value||'—')}</td><td style="color:var(--ok);font-weight:700">${esc(r.new_value||'—')}</td></tr>`).join('') || '<tr><td colspan="9">لا توجد تعديلات مسجلة بعد</td></tr>';
+}
+
+// ===== البدء =====
+(async function init() {
+  const { data: { user } } = await SB.auth.getUser();
+  if (user) {
+    const { data: adm } = await SB.from('admins').select('id').eq('id', user.id).maybeSingle();
+    if (adm) { st.ctrlToken = null; return boot(); }
+  }
+  const ct = sessionStorage.getItem('g_ctrl_token');
+  if (ct) { st.ctrlToken = ct; return boot(); }
+  $('loginView').classList.remove('hidden');
+})();
+</script>
+</body>
+</html>
