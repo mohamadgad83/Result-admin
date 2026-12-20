@@ -3,8 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f766e">
 <title>بوابة المعلم - رصد التقييمات</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f4f7fb;--card:#fff;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;--pri:#0f766e;--pri2:#115e59;--ok:#16a34a;--warn:#d97706;--err:#dc2626;--info:#2563eb;--r:14px;--sh:0 6px 20px rgba(15,23,42,.06)}
@@ -45,12 +48,12 @@ body{margin:0;background:var(--bg);color:var(--text)}
 .pbar{height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-top:6px}
 .pbar i{display:block;height:100%;background:var(--pri);transition:.25s}
 .pbar.ok i{background:var(--ok)}
-.tbl-wrap{overflow:auto;max-height:66vh;border:1px solid var(--line);border-radius:12px}
+.tbl-wrap{overflow-x:auto;overflow-y:auto;max-height:66vh;border:1px solid var(--line);border-radius:12px;-webkit-overflow-scrolling:touch}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{padding:8px 7px;border-bottom:1px solid var(--line);text-align:center}
 th{background:#f8fafc;position:sticky;top:0;z-index:2;font-weight:800}
 td.name{text-align:right;font-weight:700;white-space:nowrap}
-td.sticky,th.sticky{position:sticky;right:0;background:#fff;z-index:1}
+td.sticky,th.sticky{position:sticky;right:0;background:#fff;z-index:1;box-shadow:-2px 0 6px rgba(15,23,42,.05)}
 th.sticky{background:#f8fafc;z-index:3}
 .g-in{width:74px;padding:6px 4px;text-align:center;border:1.5px solid var(--line);border-radius:8px;font-weight:700;font-size:14.5px;outline:none}
 .g-in:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(15,118,110,.15)}
@@ -59,6 +62,41 @@ th.sticky{background:#f8fafc;z-index:3}
 .g-in.abs{color:var(--warn)}
 .g-in.low{color:#b91c1c;background:#fff1f2}
 .g-in:disabled,.g-in[readonly]{background:#f1f5f9;color:#64748b;cursor:not-allowed}
+.cell-wrap{display:inline-flex;align-items:center;gap:4px;justify-content:center}
+.abs-btn{display:none;border:1px solid #fde68a;background:#fffbeb;color:#b45309;border-radius:7px;padding:6px 8px;font-weight:800;font-size:12.5px;cursor:pointer;line-height:1}
+.abs-btn.on{background:#d97706;color:#fff;border-color:#d97706}
+.card-max-btn{display:none;border:1px solid #bbf7d0;background:#f0fdf4;color:#15803d;border-radius:8px;padding:3px 9px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:auto}
+.m-code{display:none;font-size:11.5px;color:var(--muted);font-weight:600}
+.view-toggle{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:3px}
+.view-toggle button{border:0;background:transparent;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
+.view-toggle button.active{background:var(--pri);color:#fff}
+
+/* وضع البطاقات المريح للموبايل الرأسي */
+.tbl-wrap.cards-mode{max-height:none;border:0;background:transparent;overflow:visible}
+.tbl-wrap.cards-mode table,.tbl-wrap.cards-mode tbody{display:block;width:100%}
+.tbl-wrap.cards-mode thead{display:none}
+.tbl-wrap.cards-mode tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;box-shadow:0 3px 10px rgba(15,23,42,.05)}
+.tbl-wrap.cards-mode td.col-seq,.tbl-wrap.cards-mode td.col-code{display:none}
+.tbl-wrap.cards-mode td.name{grid-column:1/-1;position:static;box-shadow:none;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px 10px;white-space:normal;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px}
+.tbl-wrap.cards-mode .m-code,.tbl-wrap.cards-mode .card-max-btn{display:inline-block}
+.tbl-wrap.cards-mode td.g-cell{border:1px solid #f1f5f9;background:#fafcff;border-radius:10px;padding:8px;display:flex;flex-direction:column;align-items:stretch;gap:5px;text-align:right}
+.tbl-wrap.cards-mode td.g-cell::before{content:attr(data-label);font-size:11.5px;font-weight:700;color:var(--muted);line-height:1.3}
+.tbl-wrap.cards-mode .cell-wrap{width:100%}
+.tbl-wrap.cards-mode .g-in{width:100%;flex:1;padding:9px 6px;font-size:16px}
+.tbl-wrap.cards-mode .abs-btn{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:38px}
+
+/* تحسين وضع الجدول على الموبايل بحيث لا يغطي الاسم خانات الدرجات أبداً */
+@media (max-width:768px){
+  .wrap{padding:10px}
+  .card{padding:12px}
+  .topbar .in{padding:8px 10px;gap:6px}
+  .tools{padding:8px;gap:6px}
+  .tools .input,.tools .select{flex:1;min-width:120px}
+  .tbl-wrap:not(.cards-mode) td.col-code,.tbl-wrap:not(.cards-mode) th.col-code{display:none}
+  .tbl-wrap:not(.cards-mode) td.name,.tbl-wrap:not(.cards-mode) th.sticky{position:static;box-shadow:none;max-width:130px;white-space:normal;line-height:1.3;font-size:12.5px}
+  .tbl-wrap:not(.cards-mode) .g-in{width:62px;padding:6px 3px;font-size:14px}
+  .savebar{padding:8px 12px;font-size:13px}
+}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:10px;margin:12px 0}
 .savebar{position:sticky;bottom:10px;z-index:40;background:#0f172a;color:#fff;border-radius:14px;padding:10px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 10px 28px rgba(15,23,42,.3)}
 .savebar.clean{background:#fff;color:var(--text);border:1px solid var(--line)}
@@ -112,8 +150,13 @@ th.sticky{background:#f8fafc;z-index:3}
       <div><h3 id="sheetTitle" style="margin:0"></h3><div id="sheetSub" style="font-size:12.5px;color:var(--muted)"></div></div>
       <div class="spacer"></div>
       <button class="btn ghost sm" onclick="showAnalytics()">📊 تحليل الفصل</button>
+      <button class="btn ghost sm" onclick="exportClassExcel()">📤 Excel</button>
       <button class="btn ghost sm" onclick="reloadSheet()">🔄 تحديث</button>
       <button class="btn ghost sm" onclick="printSheet()">🖨️ طباعة</button>
+      <div class="view-toggle" title="تبديل طريقة العرض للموبايل أو الكمبيوتر">
+        <button id="vmCards" onclick="setViewMode('cards')">📱 بطاقات</button>
+        <button id="vmTable" onclick="setViewMode('table')">📊 جدول</button>
+      </div>
     </div>
     <div id="lockAlert" class="alert err hidden">🔒 الرصد مغلق لهذه الفترة — العرض فقط</div>
     <div id="editAlert" class="alert info hidden">ℹ️ لا يمكن تعديل الدرجات المحفوظة مسبقاً، يمكنك رصد الخانات الفارغة فقط</div>
@@ -135,7 +178,7 @@ th.sticky{background:#f8fafc;z-index:3}
         <button class="btn ghost sm" onclick="bulkAct('clear')">🧹 تفريغ</button>
         <button class="btn ghost sm" onclick="undoBulk()">↩️ تراجع</button>
       </div>
-      <div class="tbl-wrap"><table id="gTbl"></table></div>
+      <div class="tbl-wrap" id="tblWrap"><table id="gTbl"></table></div>
       <div style="font-size:12px;color:var(--muted);margin-top:8px">اختصارات: <b>Enter / ↓ / ↑</b> للتنقل • <b>Ctrl+S</b> للحفظ • <b>Ctrl+V</b> للصق عمود من Excel مباشرة • اكتب <b>غ</b> للغياب</div>
     </div>
 
@@ -150,6 +193,7 @@ th.sticky{background:#f8fafc;z-index:3}
 <script src="lib/supabase.js"></script>
 <script src="lib/toast.js"></script>
 <script src="lib/escape.js"></script>
+<script src="lib/excel.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
@@ -299,20 +343,62 @@ async function reloadSheet() {
   } catch (err) { notify(err.message, 'error'); }
 }
 
+function setViewMode(mode) {
+  const wrap = $('tblWrap');
+  if (!wrap) return;
+  const isCards = mode === 'cards';
+  wrap.classList.toggle('cards-mode', isCards);
+  if ($('vmCards')) $('vmCards').classList.toggle('active', isCards);
+  if ($('vmTable')) $('vmTable').classList.toggle('active', !isCards);
+  try { sessionStorage.setItem('t_view_mode', mode); } catch (_) {}
+}
+
+function autoDetectViewMode() {
+  const saved = sessionStorage.getItem('t_view_mode');
+  if (saved === 'cards' || saved === 'table') return setViewMode(saved);
+  setViewMode(window.innerWidth <= 768 ? 'cards' : 'table');
+}
+
+function toggleCellAbsent(btn) {
+  const inp = btn.previousElementSibling;
+  if (!inp || inp.disabled || inp.readOnly) return;
+  inp.value = normG(inp.value) === 'غ' ? '' : 'غ';
+  onCell(inp);
+  refreshStats();
+}
+
+function fillStudentMax(r) {
+  const inputs = [...document.querySelectorAll(`#gTbl tr[data-r="${r}"] .g-in`)].filter(el => !el.disabled && !el.readOnly);
+  if (!inputs.length) return;
+  inputs.forEach(el => {
+    if (normG(el.value) === '') { el.value = String(el.dataset.max || ''); onCell(el); }
+  });
+  refreshStats();
+}
+
+function exportClassExcel() {
+  const d = st.data; if (!d) return;
+  const hdr = ['م', 'الكود', 'اسم الطالب', ...d.fields.map(f => `${f.name} (${f.max})`)];
+  const rows = d.students.map((s, r) => [r + 1, s.code, s.name, ...d.fields.map((f, c) => document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`)?.value || '')]);
+  Excel.download([hdr, ...rows], `رصد_${st.cur.subject}_فصل_${st.cur.class_name}_${st.period}.xlsx`, 'الدرجات');
+  notify('تم تصدير كشف الفصل إلى Excel ✓', 'success');
+}
+
 function renderTable() {
   const d = st.data;
-  const th = `<thead><tr><th>م</th><th>الكود</th><th class="sticky">اسم الطالب</th>${d.fields.map(f => `<th>${esc(f.name)}<div style="font-size:11px;color:var(--muted)">من ${f.max}</div></th>`).join('')}</tr></thead>`;
-  const tb = d.students.map((s, r) => `<tr data-r="${r}"><td style="color:var(--muted)">${r+1}</td><td style="color:var(--muted)">${esc(s.code)}</td><td class="name sticky">${esc(s.name)}</td>${
+  const th = `<thead><tr><th class="col-seq">م</th><th class="col-code">الكود</th><th class="sticky">اسم الطالب</th>${d.fields.map(f => `<th>${esc(f.name)}<div style="font-size:11px;color:var(--muted)">من ${f.max}</div></th>`).join('')}</tr></thead>`;
+  const tb = d.students.map((s, r) => `<tr data-r="${r}"><td class="col-seq" style="color:var(--muted)">${r+1}</td><td class="col-code" style="color:var(--muted)">${esc(s.code)}</td><td class="name sticky"><span>${r+1}. ${esc(s.name)}</span><span class="m-code">(${esc(s.code)})</span>${d.period.closed ? '' : `<button type="button" class="card-max-btn" onclick="fillStudentMax(${r})">✓ ملء كامل</button>`}</td>${
     d.fields.map((f, c) => {
       const v = st.base[K(s.id, f.name)];
       const ro = d.period.closed || (!d.allow_edit && v !== '');
       const low = v !== '' && v !== 'غ' && f.max > 0 && Number(v) < f.max * 0.5;
-      return `<td><input class="g-in ${v==='غ'?'abs':''} ${low?'low':''}" data-r="${r}" data-c="${c}" data-sid="${s.id}" data-f="${esc(f.name)}" data-max="${f.max}" value="${esc(v)}" ${ro ? (d.period.closed ? 'disabled' : 'readonly') : ''}></td>`;
+      return `<td class="g-cell" data-label="${esc(f.name)} (من ${f.max})"><div class="cell-wrap"><input class="g-in ${v==='غ'?'abs':''} ${low?'low':''}" inputmode="decimal" data-r="${r}" data-c="${c}" data-sid="${s.id}" data-f="${esc(f.name)}" data-max="${f.max}" value="${esc(v)}" ${ro ? (d.period.closed ? 'disabled' : 'readonly') : ''}>${ro ? '' : `<button type="button" class="abs-btn ${v==='غ'?'on':''}" onclick="toggleCellAbsent(this)" title="تسجيل غياب">غ</button>`}</div></td>`;
     }).join('')
   }</tr>`).join('');
   $('gTbl').innerHTML = th + '<tbody>' + tb + '</tbody>';
   $('bField').innerHTML = '<option value="">— اختر العمود —</option>' + d.fields.map((f, c) => `<option value="${c}">${esc(f.name)} (${f.max})</option>`).join('');
   $('srch').value = ''; $('flt').value = '';
+  autoDetectViewMode();
   refreshStats();
 }
 
@@ -321,6 +407,8 @@ function onCell(inp) {
   const key = K(inp.dataset.sid, inp.dataset.f);
   inp.classList.toggle('bad', !ok);
   inp.classList.toggle('abs', v === 'غ');
+  const ab = inp.nextElementSibling;
+  if (ab && ab.classList.contains('abs-btn')) ab.classList.toggle('on', v === 'غ');
   inp.classList.toggle('low', ok && v !== '' && v !== 'غ' && max > 0 && Number(v) < max * 0.5);
   if (v !== st.base[key]) st.dirty[key] = v; else delete st.dirty[key];
   inp.classList.toggle('dirty', key in st.dirty);
