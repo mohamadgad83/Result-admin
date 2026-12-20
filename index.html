@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f766e">
 <title>نظام الخدمات الطلابية — مدرسة دشنا الثانوية</title>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -320,6 +322,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-grad
 
           <button class="dash-action btn-primary" id="dashAction">🚀 املأ الاستمارة الآن</button>
           <button class="dash-action btn-primary" id="dashResultBtn" style="display:none;background:linear-gradient(135deg,#0f766e,#0d9488);" onclick="location.href='student-result.html'">📊 عرض نتيجتي</button>
+          <button class="dash-action btn-outline" id="dashReqBtn" style="border-color:#0f766e;color:#0f766e;" onclick="openServiceReqModal()">🎫 طلب شهادة / تظلم إلكتروني</button>
           <button class="dash-action btn-outline" id="dashLogout">🚪 تسجيل الخروج</button>
 
           <div class="dash-refresh" onclick="refreshDashboard()">🔄 تحديث البيانات</div>
@@ -329,6 +332,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-grad
     </aside>
 
     <section class="info-side">
+      <div id="publicAnnBox" style="display:none;background:#fff;border:2px solid #0f766e33;border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:0 4px 14px rgba(0,0,0,.05)"></div>
       <div class="principal-card">
         <span class="principal-tag">⭐ كلمة مدير المدرسة</span>
         <h3>أ. عاطف أبوالعباس</h3>
@@ -404,6 +408,41 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-grad
   </div>
 </footer>
 
+<!-- ===== Modal: Electronic Service Requests ===== -->
+<div class="modal-overlay" id="serviceReqModal">
+  <div class="modal-card" style="max-width:520px;max-height:88vh;overflow-y:auto;">
+    <button class="close-x" onclick="closeServiceReqModal()">×</button>
+    <div class="modal-header">
+      <div class="modal-icon">🎫</div>
+      <h3>الطلبات الإلكترونية والشهادات</h3>
+      <p>قدّم طلب شهادة قيد أو بيان نجاح أو تظلم وتابع رد إدارة المدرسة</p>
+    </div>
+    <div class="form-group">
+      <label for="srType">نوع الطلب</label>
+      <select id="srType" style="width:100%;padding:10px;border:1.5px solid #e2e8f0;border-radius:10px;font-family:inherit;font-size:14px;" onchange="document.getElementById('srSubWrap').style.display=this.value==='grade_appeal'?'block':'none'">
+        <option value="enrollment_cert">📄 طلب شهادة قيد (إثبات قيد)</option>
+        <option value="pass_statement">📜 طلب بيان نجاح / درجات</option>
+        <option value="grade_appeal">⚖️ تظلم من درجة مادة</option>
+        <option value="other">📝 طلب إداري آخر</option>
+      </select>
+    </div>
+    <div class="form-group" id="srSubWrap" style="display:none;">
+      <label for="srSubject">اسم المادة المتظلّم فيها</label>
+      <input type="text" id="srSubject" placeholder="مثال: اللغة العربية / الرياضيات" style="width:100%;padding:10px;border:1.5px solid #e2e8f0;border-radius:10px;font-family:inherit;">
+    </div>
+    <div class="form-group">
+      <label for="srDetails">ملاحظات إضافية (اختياري)</label>
+      <textarea id="srDetails" rows="2" placeholder="اكتب أي تفاصيل تريد إبلاغ إدارة المدرسة بها..." style="width:100%;padding:10px;border:1.5px solid #e2e8f0;border-radius:10px;font-family:inherit;"></textarea>
+    </div>
+    <div id="srMsg" class="error-msg"></div>
+    <button class="btn-primary" id="srSendBtn" style="width:100%;margin-bottom:14px;" onclick="submitServiceReq()">📤 إرسال الطلب للإدارة</button>
+    <div style="border-top:1px solid #e2e8f0;padding-top:12px;">
+      <div style="font-weight:800;font-size:13.5px;margin-bottom:8px;color:#0f766e;">📋 طلباتي السابقة</div>
+      <div id="srMyList" style="font-size:13px;color:#64748b;">جاري التحميل...</div>
+    </div>
+  </div>
+</div>
+
 <!-- ===== Modal: Set Password ===== -->
 <div class="modal-overlay" id="passwordModal">
   <div class="modal-card">
@@ -463,6 +502,23 @@ let loginConfig = {
 };
 
 document.getElementById('yearDisplay').textContent = new Date().getFullYear();
+
+async function loadPublicAnnouncements() {
+  try {
+    const { data, error } = await SB.rpc('get_public_announcements');
+    if (error || !data?.ok || !data.items?.length) return;
+    const box = document.getElementById('publicAnnBox');
+    if (!box) return;
+    const escA = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    const icons = { news: '📰', exam: '📅', urgent: '🚨' };
+    box.innerHTML = '<h3 style="margin:0 0 10px;color:#0f766e;font-size:16px">📢 إعلانات وجداول المدرسة</h3>' +
+      data.items.map(a => `<div style="padding:10px 12px;border-radius:10px;margin-bottom:8px;background:${a.category==='urgent'?'#fef2f2':(a.category==='exam'?'#eff6ff':'#f0fdfa')};border-right:4px solid ${a.category==='urgent'?'#dc2626':(a.category==='exam'?'#2563eb':'#0f766e')}">
+        <div style="font-weight:800;font-size:14px;color:#0f172a">${icons[a.category] || '📢'} ${escA(a.title)}</div>
+        ${a.body ? `<div style="font-size:13px;color:#334155;margin-top:4px;white-space:pre-line">${escA(a.body)}</div>` : ''}
+      </div>`).join('');
+    box.style.display = 'block';
+  } catch (e) {}
+}
 
 async function loadLoginConfig() {
   try {
@@ -535,6 +591,8 @@ function applyLoginModeUI() {
 }
 
 (async function init() {
+  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
+  loadPublicAnnouncements();
   await loadLoginConfig();
   const token = sessionStorage.getItem('studentToken');
   if (!token) {
@@ -824,6 +882,69 @@ function openPasswordModal(isChange) {
 
 function closePasswordModal() {
   document.getElementById('passwordModal').classList.remove('show');
+}
+
+// ===== Electronic Service Requests =====
+async function openServiceReqModal() {
+  if (!authToken) return;
+  document.getElementById('srDetails').value = '';
+  document.getElementById('srSubject').value = '';
+  document.getElementById('srMsg').classList.remove('show');
+  document.getElementById('serviceReqModal').classList.add('show');
+  await loadMyServiceRequests();
+}
+function closeServiceReqModal() {
+  document.getElementById('serviceReqModal').classList.remove('show');
+}
+async function loadMyServiceRequests() {
+  const box = document.getElementById('srMyList');
+  box.textContent = '⏳ جاري تحميل طلباتك...';
+  try {
+    const { data, error } = await SB.rpc('student_get_my_service_requests', { p_token: authToken });
+    if (error || !data?.ok) { box.textContent = 'تعذّر تحميل الطلبات'; return; }
+    const items = data.items || [];
+    if (!items.length) { box.textContent = 'لم تقدّم أي طلبات بعد.'; return; }
+    const types = { enrollment_cert: '📄 شهادة قيد', pass_statement: '📜 بيان نجاح', grade_appeal: '⚖️ تظلم مادة', other: '📝 طلب آخر' };
+    const stLbl = { pending: '⏳ قيد المراجعة', approved: '✅ تمت الموافقة', completed: '🎉 مكتمل وجاهز', rejected: '❌ مرفوض' };
+    const stCol = { pending: '#d97706', approved: '#0f766e', completed: '#16a34a', rejected: '#dc2626' };
+    const escS = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    box.innerHTML = items.map(r => `<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin-bottom:8px;background:#f8fafc;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+        <b style="color:#0f172a;">${types[r.request_type] || r.request_type}${r.subject ? ' — ' + escS(r.subject) : ''}</b>
+        <span style="font-weight:700;font-size:12px;color:${stCol[r.status] || '#475569'};">${stLbl[r.status] || r.status}</span>
+      </div>
+      ${r.details ? `<div style="font-size:12px;color:#475569;margin-top:4px;">${escS(r.details)}</div>` : ''}
+      ${r.admin_reply ? `<div style="font-size:12.5px;color:#0f766e;background:#f0fdfa;padding:6px 8px;border-radius:6px;margin-top:6px;"><b>رد الإدارة:</b> ${escS(r.admin_reply)}</div>` : ''}
+      <div style="font-size:11px;color:#94a3b8;margin-top:4px;">${new Date(r.created_at).toLocaleDateString('ar-EG')}</div>
+    </div>`).join('');
+  } catch (e) { box.textContent = 'حدث خطأ أثناء التحميل'; }
+}
+async function submitServiceReq() {
+  const type = document.getElementById('srType').value;
+  const sub = document.getElementById('srSubject').value.trim();
+  const det = document.getElementById('srDetails').value.trim();
+  const msg = document.getElementById('srMsg');
+  const btn = document.getElementById('srSendBtn');
+  msg.classList.remove('show');
+  if (type === 'grade_appeal' && !sub) {
+    msg.textContent = '❌ يرجى كتابة اسم المادة المتظلّم فيها';
+    msg.classList.add('show');
+    return;
+  }
+  btn.disabled = true; btn.textContent = '⏳ جاري الإرسال...';
+  try {
+    const { data, error } = await SB.rpc('student_submit_service_request', { p_token: authToken, p_request_type: type, p_subject: sub, p_details: det });
+    if (error || !data?.ok) throw new Error(data?.error || error?.message || 'فشل إرسال الطلب');
+    Toast.show('✅ تم إرسال طلبك لإدارة المدرسة بنجاح', 'success');
+    document.getElementById('srDetails').value = '';
+    document.getElementById('srSubject').value = '';
+    await loadMyServiceRequests();
+  } catch (e) {
+    msg.textContent = '❌ ' + e.message;
+    msg.classList.add('show');
+  } finally {
+    btn.disabled = false; btn.textContent = '📤 إرسال الطلب للإدارة';
+  }
 }
 
 async function savePassword() {

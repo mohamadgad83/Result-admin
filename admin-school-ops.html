@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>إدارة شئون المدرسة — الغياب والتابلت والإعلانات</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f766e">
+<title>إدارة شئون المدرسة — الغياب والتابلت والإعلانات والطلبات</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -38,6 +40,12 @@ td.name{text-align:right;font-weight:700}
 .badge.ok{background:#dcfce7;color:#166534}.badge.warn{background:#fef3c7;color:#92400e}.badge.err{background:#fee2e2;color:#991b1b}.badge.info{background:#dbeafe;color:#1e40af}
 .field{margin-bottom:10px}.field label{display:block;font-weight:700;font-size:12.5px;margin-bottom:4px}.field .input,.field .select,.field textarea{width:100%}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+@media (max-width:768px){
+  .wrap{padding:10px}.card{padding:12px}.topbar .in{padding:8px 10px;gap:6px}.brand{font-size:14.5px}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:6px}
+  .tab{flex:0 0 auto;min-width:auto;white-space:nowrap;font-size:12.5px;padding:8px 11px}
+  .kpis{grid-template-columns:repeat(2,1fr)}table{font-size:12px}th,td{padding:6px 4px}
+}
 </style>
 </head>
 <body>
@@ -57,7 +65,8 @@ td.name{text-align:right;font-weight:700}
   <nav class="tabs" id="opsTabs">
     <button class="tab active" data-tab="att">📅 الغياب اليومي وإنذارات 85%</button>
     <button class="tab" data-tab="tab">📱 مركز التابلت ومنصة Sprix</button>
-    <button class="tab" data-tab="ann">📢 إعلانات وجداول المدرسة (للطلاب)</button>
+    <button class="tab" data-tab="req">🎫 طلبات الشهادات والتظلمات</button>
+    <button class="tab" data-tab="ann">📢 إعلانات وجداول المدرسة</button>
   </nav>
 
   <!-- 1. الغياب اليومي وإنذارات 85% -->
@@ -123,7 +132,37 @@ td.name{text-align:right;font-weight:700}
     </div>
   </section>
 
-  <!-- 3. إعلانات وجداول المدرسة -->
+  <!-- 3. طلبات الشهادات والتظلمات الإلكترونية -->
+  <section id="tab-req" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <div>
+          <h3 style="margin:0;color:var(--pri)">🎫 طلبات الطلاب الإلكترونية (شهادة قيد • بيان نجاح • تظلمات)</h3>
+          <div style="font-size:12.5px;color:var(--muted)">استقبل طلبات الطلاب، رد عليها، واطبع شهادة القيد الرسمية بضغطة واحدة</div>
+        </div>
+        <div class="row">
+          <select class="select" id="reqFilter" onchange="loadServiceRequests()">
+            <option value="">كل الطلبات</option>
+            <option value="pending" selected>⏳ قيد المراجعة</option>
+            <option value="approved">✅ تمت الموافقة</option>
+            <option value="completed">🎉 مكتمل</option>
+            <option value="rejected">❌ مرفوض</option>
+          </select>
+          <button class="btn ghost sm" onclick="loadServiceRequests()">🔄 تحديث</button>
+          <button class="btn ok sm" onclick="exportServiceReqExcel()">📤 تصدير Excel</button>
+        </div>
+      </div>
+      <div class="kpis" id="reqKpis"></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>التاريخ</th><th>الطالب</th><th>الفصل</th><th>نوع الطلب</th><th>المادة / التفاصيل</th><th>الحالة</th><th>إجراءات والرد</th></tr></thead>
+          <tbody id="reqBody"><tr><td colspan="7" style="color:var(--muted);padding:20px">جاري التحميل...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. إعلانات وجداول المدرسة -->
   <section id="tab-ann" class="hidden">
     <div class="card">
       <h3 style="margin:0 0 10px;color:var(--pri)">📢 نشر إعلان أو جدول جديد في الصفحة الرئيسية للطلاب (index.html)</h3>
@@ -162,8 +201,9 @@ let allStudents = [], tabletRows = [], attCounts = new Map(), attTodayMap = new 
 $('opsTabs').onclick = e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   document.querySelectorAll('#opsTabs .tab').forEach(x => x.classList.toggle('active', x === b));
-  ['att', 'tab', 'ann'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+  ['att', 'tab', 'req', 'ann'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
   if (b.dataset.tab === 'tab' && !tabletRows.length) loadTabletHub();
+  if (b.dataset.tab === 'req') loadServiceRequests();
   if (b.dataset.tab === 'ann') loadAnnouncements();
 };
 
@@ -301,7 +341,66 @@ function exportTabletExcel() {
   notify('تم تصدير شيت التابلت وSprix ✓', 'success');
 }
 
-// ===== 3) إعلانات المدرسة =====
+// ===== 4) طلبات الشهادات والتظلمات =====
+let serviceReqRows = [];
+async function loadServiceRequests() {
+  try {
+    const flt = $('reqFilter')?.value || '';
+    const { data, error } = await SB.rpc('admin_get_service_requests', { p_status: flt });
+    if (error) throw error;
+    serviceReqRows = data.items || [];
+    const pend = serviceReqRows.filter(x => x.status === 'pending').length;
+    const comp = serviceReqRows.filter(x => x.status === 'completed' || x.status === 'approved').length;
+    $('reqKpis').innerHTML = `
+      <div class="kpi"><b>${serviceReqRows.length}</b><span>عدد الطلبات المعروضة</span></div>
+      <div class="kpi"><b style="color:var(--warn)">${pend}</b><span>قيد المراجعة</span></div>
+      <div class="kpi"><b style="color:var(--ok)">${comp}</b><span>مقبول / مكتمل</span></div>`;
+    const tMap = { enrollment_cert: '📄 شهادة قيد', pass_statement: '📜 بيان نجاح', grade_appeal: '⚖️ تظلم مادة', other: '📝 طلب آخر' };
+    const sMap = { pending: ['warn', 'قيد المراجعة'], approved: ['info', 'تمت الموافقة'], completed: ['ok', 'مكتمل'], rejected: ['err', 'مرفوض'] };
+    $('reqBody').innerHTML = serviceReqRows.map(r => {
+      const [cls, lbl] = sMap[r.status] || ['info', r.status];
+      return `<tr>
+        <td style="font-size:11.5px;color:var(--muted)">${new Date(r.created_at).toLocaleDateString('ar-EG')}</td>
+        <td class="name">${esc(r.full_name)}<div style="font-size:11px;color:var(--muted)">كود: ${esc(r.student_code)}</div></td>
+        <td><b>${esc(r.class_name||'—')}</b></td>
+        <td><b>${tMap[r.request_type] || r.request_type}</b></td>
+        <td style="text-align:right;max-width:240px">${r.subject ? `<b>${esc(r.subject)}</b><br>` : ''}${esc(r.details || '—')}${r.admin_reply ? `<div style="color:var(--pri);font-size:11.5px;margin-top:3px">ردك: ${esc(r.admin_reply)}</div>` : ''}</td>
+        <td><span class="badge ${cls}">${lbl}</span></td>
+        <td>
+          <div class="row" style="gap:4px;justify-content:center">
+            <button class="btn ok sm" onclick="updateServiceReq('${r.id}','completed')">✓ إتمام</button>
+            <button class="btn err sm" onclick="updateServiceReq('${r.id}','rejected')">✕ رفض</button>
+            <button class="btn ghost sm" onclick='printEnrollmentCert(${JSON.stringify(r)})'>🖨️ شهادة قيد</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="7" style="color:var(--muted);padding:20px">لا توجد طلبات في هذه الحالة</td></tr>';
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+async function updateServiceReq(id, status) {
+  const defReply = status === 'completed' ? 'تم تجهيز الطلب ويمكن الاستلام من شئون الطلبة' : 'نعتذر، لم يتم قبول الطلب — يرجى مراجعة شئون الطلبة';
+  const reply = prompt('اكتب رد الإدارة الذي سيظهر للطالب:', defReply);
+  if (reply === null) return;
+  const { error } = await SB.from('student_service_requests').update({ status, admin_reply: reply.trim(), updated_at: new Date().toISOString() }).eq('id', id);
+  if (error) return notify(error.message, 'error');
+  notify('تم تحديث حالة الطلب وإرسال الرد للطالب ✓', 'success');
+  loadServiceRequests();
+}
+
+function printEnrollmentCert(r) {
+  const w = window.open('', '_blank');
+  w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>إثبات قيد طالب</title><style>body{font-family:Tahoma;padding:22mm;line-height:2.1}@page{size:A4;margin:15mm}.box{border:3px double #0f766e;border-radius:14px;padding:28px}h2{text-align:center;color:#0f766e;margin:8px 0 18px}.sg{display:flex;justify-content:space-between;margin-top:46px;font-weight:700}</style></head><body><div class="box"><div style="display:flex;justify-content:space-between;font-weight:700;color:#0f766e"><span>وزارة التربية والتعليم — ${esc(schoolName)}</span><span>التاريخ: ${new Date().toLocaleDateString('ar-EG')}</span></div><h2>📄 شهادة إثبات قيد طالب</h2><p style="font-size:15px">تشهد إدارة <b>${esc(schoolName)}</b> بأن الطالب / الطالبة:<br>الاسم: <b>${esc(r.full_name)}</b><br>الرقم القومي: <b dir="ltr">${esc(r.national_id || '—')}</b> &nbsp;|&nbsp; كود الطالب: <b dir="ltr">${esc(r.student_code)}</b><br>مقيد/ة بالمدرسة بالصف: <b>${esc(r.grade || 'الأول')} الثانوي</b> — فصل: <b>${esc(r.class_name || '—')}</b> — نظام الدراسة: <b>${esc(r.study_system || 'نظامي')}</b>.<br>وقد أُعطيت هذه الشهادة بناءً على طلبه لتقديمها إلى من يهمه الأمر دون أدنى مسئولية على المدرسة.</p><div class="sg"><span>شئون الطلبة<br><br>...................</span><span>وكيل المدرسة<br><br>...................</span><span>يُعتمد / مدير المدرسة<br><br>...................</span></div></div></body></html>`);
+  w.document.close(); w.print();
+}
+
+function exportServiceReqExcel() {
+  const hdr = ['التاريخ', 'الكود', 'اسم الطالب', 'الفصل', 'نوع الطلب', 'المادة', 'التفاصيل', 'الحالة', 'رد الإدارة'];
+  Excel.download([hdr, ...serviceReqRows.map(r => [new Date(r.created_at).toLocaleDateString('ar-EG'), r.student_code, r.full_name, r.class_name, r.request_type, r.subject, r.details, r.status, r.admin_reply])], `طلبات_الطلاب_${new Date().toISOString().slice(0,10)}.xlsx`, 'الطلبات');
+  notify('تم تصدير سجل الطلبات ✓', 'success');
+}
+
+// ===== 5) إعلانات المدرسة =====
 async function loadAnnouncements() {
   const { data } = await SB.from('school_announcements').select('*').order('created_at', { ascending: false });
   const catLbl = { news: '📰 خبر', exam: '📅 جدول امتحان', urgent: '🚨 عاجل' };

@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f766e">
 <title>نتيجة الطالب</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
@@ -23,6 +25,18 @@ td.name{text-align:right;font-weight:700}
 .btn{background:#0f766e;color:#fff;border:0;padding:9px 16px;border-radius:10px;cursor:pointer;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .btn.ghost{background:#e2e8f0;color:#0f172a}
 .locked{text-align:center;padding:50px 20px}
+@media (max-width:640px){
+  body{padding:10px}
+  .card{padding:14px;border-radius:14px}
+  .hdr{flex-direction:column;align-items:flex-start}
+  .meta{grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px}
+  table,thead,tbody,tr,td{display:block;width:100%}
+  thead{display:none}
+  tbody tr{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  tbody td{border:0;padding:4px 6px;text-align:right;font-size:12.5px}
+  tbody td.name{grid-column:1/-1;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;font-size:13.5px;color:#0f766e}
+  tbody td[data-lbl]::before{content:attr(data-lbl) ": ";color:#64748b;font-weight:600}
+}
 @media print{.np{display:none!important}body{background:#fff;padding:0}.card{box-shadow:none;border:2px solid #0f766e}}
 </style>
 </head>
@@ -70,10 +84,10 @@ const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? 
       if (!pass) failed.push(sub.subject);
       if (sub.in_total) { grand += score; grandMax += maxS; }
       return `<tr><td class="name">${esc(sub.subject)}${sub.in_total ? '' : ' <small style="color:#64748b">(غير مضافة)</small>'}</td>
-        <td>${isMan ? 'منازل' : esc(mode === 't2' ? (sub.eval2 ?? '—') : (sub.eval1 ?? '—'))}</td>
-        <td>${esc(mode === 't2' ? (sub.exam2 || '—') : (sub.exam1 || '—'))}</td>
-        <td><b>${score}</b> / ${maxS}</td>
-        <td>${pass ? '<span class="badge ok">ناجح ✓</span>' : `<span class="badge err">${esc(reason)}</span>`}</td></tr>`;
+        <td data-lbl="التقييم">${isMan ? 'منازل' : esc(mode === 't2' ? (sub.eval2 ?? '—') : (sub.eval1 ?? '—'))}</td>
+        <td data-lbl="النظري">${esc(mode === 't2' ? (sub.exam2 || '—') : (sub.exam1 || '—'))}</td>
+        <td data-lbl="المجموع"><b>${score}</b> / ${maxS}</td>
+        <td data-lbl="الحالة">${pass ? '<span class="badge ok">ناجح ✓</span>' : `<span class="badge err">${esc(reason)}</span>`}</td></tr>`;
     }).join('');
     const pct = grandMax ? Math.round(grand / grandMax * 1000) / 10 : 0;
     let qrSvg = '';
