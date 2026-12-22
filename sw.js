@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dishna-school-v6';
+const CACHE_NAME = 'dishna-school-v7';
 self.addEventListener('install', event => {
   self.skipWaiting();
 });

@@ -279,6 +279,7 @@ td.name{text-align:right;font-weight:700}
         <div class="card"><h4 style="margin:0 0 10px;color:var(--pri)">🚫 الغياب (نظري vs تقييمات)</h4><div class="tbl-wrap"><table><thead><tr><th>#</th><th>الطالب</th><th>الفصل</th><th>نظري</th><th>تقييمات</th></tr></thead><tbody id="anAbs"></tbody></table></div></div>
       </div>
       <div class="card"><h4 style="margin:0 0 10px;color:var(--pri)">⚠️ طلاب الدور الثاني / المتعثرون</h4><div class="tbl-wrap"><table><thead><tr><th>#</th><th>الكود</th><th>الطالب</th><th>الفصل</th><th>النظام/القيد</th><th>مواد الدور الثاني والسبب</th><th>النتيجة بعد الدورين</th></tr></thead><tbody id="anRisk"></tbody></table></div></div>
+      <div class="card"><h4 style="margin:0 0 10px;color:var(--warn)">🔎 كاشف مؤشرات الجودة والانحرافات (الكنترول الذكي)</h4><div id="anAlerts" style="font-size:13px;color:var(--muted)">اضغط «حساب التقارير» لتحليل الفصول والمواد وطلاب الحافة</div></div>
     </section>
 
     <!-- 4. المعلمون وأعضاء الكنترول والإسنادات -->
@@ -291,6 +292,7 @@ td.name{text-align:right;font-weight:700}
             <button class="btn ghost sm" onclick="downloadTeachersTemplate()">📄 نموذج Excel للمعلمين</button>
             <button class="btn ghost sm" onclick="exportTeachersExcel()">📤 تصدير المعلمين</button>
             <button class="btn warn sm" onclick="openImportTeachersModal()">📥 استيراد معلمين (Excel)</button>
+            <button class="btn ghost sm" onclick="printTeacherCards()">🪪 بطاقات دخول المعلمين (QR)</button>
             <button class="btn ok sm" onclick="openAssignModal('')">📚 إسناد مادة لفصول</button>
             <button class="btn ghost sm" onclick="openImportAssignsModal()">📥 استيراد إسنادات (Excel)</button>
           </div>
@@ -328,6 +330,18 @@ td.name{text-align:right;font-weight:700}
             <button class="btn sm" onclick="openAddPeriodModal()">➕ إضافة فترة</button>
           </div>
           <div class="tbl-wrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>مفعّلة</th><th>مغلقة</th><th>إدارة</th></tr></thead><tbody id="periodsBody"></tbody></table></div>
+          <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
+            <div class="row" style="justify-content:space-between;margin-bottom:6px">
+              <b style="font-size:13px;color:var(--pri)">🔒 قفل الرصد الجزئي (مادة / صف محددة دون إغلاق الفترة كلها)</b>
+            </div>
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <select class="select" id="slPeriod" style="flex:1;min-width:110px"></select>
+              <select class="select" id="slGrade" style="flex:1;min-width:100px"></select>
+              <select class="select" id="slSub" style="flex:1;min-width:130px"></select>
+              <button class="btn err sm" onclick="toggleSubjectLock(true)">🔒 قفل المادة</button>
+            </div>
+            <div id="slList" class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"></div>
+          </div>
         </div>
 
         <div class="card">
@@ -412,8 +426,14 @@ td.name{text-align:right;font-weight:700}
     <section id="tab-audit" class="hidden admin-only">
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
-          <h3 style="margin:0;color:var(--pri)">🕒 سجل تدقيق التعديلات (آخر 200 تعديل)</h3>
-          <button class="btn ghost sm" onclick="loadAudit()">🔄 تحديث</button>
+          <h3 style="margin:0;color:var(--pri)">🕒 سجل تدقيق التعديلات</h3>
+          <div class="row">
+            <select class="select" id="audPeriod" onchange="loadAudit()"><option value="">كل الفترات</option></select>
+            <select class="select" id="audSub" onchange="loadAudit()"><option value="">كل المواد</option></select>
+            <input class="input" id="audQ" placeholder="🔍 معلم / طالب / فصل" style="min-width:180px" onkeydown="if(event.key==='Enter')loadAudit()">
+            <button class="btn sm" onclick="loadAudit()">🔍 بحث</button>
+            <button class="btn ghost sm" onclick="exportAuditExcel()">📤 Excel</button>
+          </div>
         </div>
         <div class="tbl-wrap"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>الفترة</th><th>المادة</th><th>الفصل</th><th>الطالب</th><th>الخانة</th><th>القديمة</th><th>الجديدة</th></tr></thead><tbody id="auditBody"></tbody></table></div>
       </div>
@@ -873,7 +893,39 @@ async function computeAnalytics() {
     const abs = list.filter(x=>x.examAbs>0||x.evalAbs>0).sort((a,b)=>b.examAbs-a.examAbs||b.evalAbs-a.evalAbs).slice(0,80);
     $('anAbs').innerHTML = abs.length ? abs.map((x,i)=>`<tr><td>${i+1}</td><td class="name">${esc(x.name)}</td><td>${esc(x.class_name||'—')}</td><td>${x.examAbs?`<span class="badge err">${x.examAbs}</span>`:'0'}</td><td>${x.evalAbs?`<span class="badge warn">${x.evalAbs}</span>`:'0'}</td></tr>`).join('') : '<tr><td colspan="5">لا توجد حالات غياب</td></tr>';
     $('anRisk').innerHTML = fail.length ? fail.slice(0,120).map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.code)}</td><td class="name">${esc(x.name)}</td><td>${esc(x.class_name||'—')}</td><td>${esc(x.system)} / ${esc(x.enroll)}</td><td style="text-align:right">${x.failed.map(f=>`<span class="badge err" style="margin:2px">${esc(f.subject)}: ${esc(f.reason)}</span>`).join('')}</td><td><b>${esc(x.finalStatus)}</b></td></tr>`).join('') : '<tr><td colspan="7">🎉 لا يوجد طلاب دور ثانٍ</td></tr>';
+    renderQualityAlerts(out);
   } catch (e) { notify(e.message, 'error'); }
+}
+
+function renderQualityAlerts(out) {
+  const box = $('anAlerts');
+  if (!box) return;
+  const list = out.results || [];
+  const alerts = [];
+  const border = list.filter(r => r.status === 'fail' && r.pct >= 45 && r.pct < 50);
+  if (border.length) {
+    alerts.push(`<div class="alert warn" style="margin-bottom:8px">🎯 <b>طلاب على الحافة (45% - 49.9%):</b> يوجد <b>${border.length}</b> طالب قريبين من الحد الأدنى (يمكن مراجعتهم في محرك الرأفة): ${border.slice(0,8).map(x=>`${esc(x.name)} (${x.pct}%)`).join('، ')}${border.length>8?' ...':''}</div>`);
+  }
+  const bySubCls = {};
+  list.forEach(r => {
+    const cls = r.class_name || '—';
+    Object.entries(r.subScores || {}).forEach(([sn, s]) => {
+      if (s.score === '' || s.score === null) return;
+      const k = sn + '||' + cls;
+      (bySubCls[k] = bySubCls[k] || { sn, cls, vals: [], pass: 0 }).vals.push(Number(s.score));
+      if (s.pass) bySubCls[k].pass++;
+    });
+  });
+  const anom = [];
+  Object.values(bySubCls).forEach(g => {
+    if (g.vals.length < 5) return;
+    const uniq = new Set(g.vals);
+    if (uniq.size === 1) anom.push(`⚠️ فصل <b>${esc(g.cls)}</b> في <b>${esc(g.sn)}</b>: جميع الطلاب (${g.vals.length}) لهم نفس الدرجة (${g.vals[0]})!`);
+    const pRate = Math.round(g.pass / g.vals.length * 100);
+    if (pRate < 50) anom.push(`🔻 فصل <b>${esc(g.cls)}</b> في <b>${esc(g.sn)}</b>: نسبة النجاح منخفضة (${pRate}% — ${g.pass}/${g.vals.length})`);
+  });
+  if (anom.length) alerts.push(`<div class="alert err" style="margin-bottom:0">${anom.slice(0,12).join('<br>')}</div>`);
+  box.innerHTML = alerts.length ? alerts.join('') : '<div class="alert info" style="margin:0">✅ لا توجد انحرافات غير طبيعية في الفصول المرصودة.</div>';
 }
 
 function openSecondRoundCommittees() {
@@ -1068,6 +1120,51 @@ function renderSchemaTab() {
     const cs = (s.exam_components || []).map(c => `<span class="badge info">${esc(c.label)}: ${c.max}</span>`).join(' ');
     return `<tr><td>${esc(s.grade)}</td><td class="name">${esc(s.subject)}</td><td>${s.eval_max}</td><td>${cs}</td><td><b>${s.pass_pct}%</b></td><td>${s.in_total?'✅':'—'}</td><td><button class="btn ghost sm" onclick='openSubjectModal(${JSON.stringify(s)})'>✏️</button> <button class="btn err sm" onclick="delSubject('${s.id}')">🗑️</button></td></tr>`;
   }).join('');
+  if ($('slPeriod')) {
+    $('slPeriod').innerHTML = (st.boot.periods || []).map(p => `<option value="${esc(p.code)}">${esc(p.name)} (${esc(p.code)})</option>`).join('');
+    $('slGrade').innerHTML = (st.boot.grades_list || []).map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+    const subs = [...new Set((st.boot.subjects || []).map(s => s.subject))];
+    $('slSub').innerHTML = subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    loadSubjectLocks();
+  }
+}
+
+async function loadSubjectLocks() {
+  if (!$('slList')) return;
+  const { data } = await SB.rpc('control_get_subject_locks', { p_token: st.ctrlToken });
+  const locks = data?.locks || [];
+  $('slList').innerHTML = locks.length
+    ? locks.map(l => `<span class="badge err" style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px">🔒 ${esc(l.period_code)} • ${esc(l.grade)} • ${esc(l.subject)} <button type="button" style="border:0;background:transparent;color:#991b1b;cursor:pointer;font-weight:800" onclick="toggleSubjectLock(false,'${esc(l.period_code)}','${esc(l.grade)}','${esc(l.subject)}')" title="فتح الرصد">✕</button></span>`).join('')
+    : '<span style="font-size:12px;color:var(--muted)">لا توجد مواد مقفولة جزئياً حالياً</span>';
+}
+
+async function toggleSubjectLock(locked, p, g, s) {
+  const period = p || $('slPeriod').value, grade = g || $('slGrade').value, subject = s || $('slSub').value;
+  if (!period || !grade || !subject) return notify('اختر الفترة والصف والمادة', 'warning');
+  const { error } = await SB.rpc('control_toggle_subject_lock', { p_token: st.ctrlToken, p_period: period, p_grade: grade, p_subject: subject, p_locked: locked });
+  if (error) return notify(error.message, 'error');
+  notify(locked ? `تم قفل ${subject} (${grade}) ✓` : `تم فتح ${subject} (${grade}) ✓`, 'success');
+  loadSubjectLocks();
+}
+
+function printTeacherCards() {
+  const teachers = _users.filter(u => u.role === 'teacher' && u.is_active);
+  if (!teachers.length) return notify('لا يوجد معلمون نشطون للطباعة', 'warning');
+  const S = st.boot?.settings || {};
+  const portalUrl = new URL('teacher-portal.html', location.href).href;
+  const qr = makeQrSvg(portalUrl, 2);
+  const aByT = {};
+  (_assigns || []).forEach(a => (aByT[a.teacher_id] = aByT[a.teacher_id] || []).push(`${a.subject} (${a.grade} ${a.class_name})`));
+  const cards = teachers.map(u => {
+    const asg = (aByT[u.id] || []).join(' • ') || 'لم تُسند فصول بعد';
+    return `<div class="tc"><div class="thd"><div><b>${esc(S.school_name||'المدرسة')}</b><div style="font-size:11px;color:#475569">بطاقة دخول بوابة المعلم</div></div><div>${qr}</div></div>
+      <div class="tbody"><div><b>الاسم:</b> ${esc(u.full_name)}</div><div><b>اسم المستخدم:</b> <code dir="ltr">${esc(u.username)}</code></div><div><b>كلمة المرور الأولية:</b> <span>من الإدارة (تُغيَّر عند أول دخول)</span></div><div><b>الفصول المسندة:</b> <span style="font-size:11px">${esc(asg)}</span></div></div>
+      <div class="tft" dir="ltr">${esc(portalUrl)}</div></div>`;
+  }).join('');
+  const w = window.open('', '_blank', 'width=960,height=720');
+  if (!w) return notify('اسمح بالنوافذ المنبثقة للطباعة', 'error');
+  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>بطاقات دخول المعلمين</title><style>body{font-family:Tahoma;margin:0;padding:8mm}@page{size:A4;margin:8mm}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8mm}.tc{border:1.5px solid #0f766e;border-radius:10px;padding:10px;page-break-inside:avoid;display:flex;flex-direction:column;gap:6px}.thd{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:6px;color:#0f766e}.tbody{font-size:12px;line-height:1.7}.tbody code{background:#f1f5f9;padding:1px 6px;border-radius:4px;font-weight:700}.tft{font-size:10px;color:#64748b;text-align:center;border-top:1px dashed #cbd5e1;padding-top:4px}@media print{.np{display:none}}</style></head><body><div class="np" style="text-align:center;margin-bottom:10px"><button onclick="window.print()">🖨️ طباعة البطاقات</button></div><div class="grid">${cards}</div></body></html>`);
+  w.document.close();
 }
 
 async function updPeriod(code, patch) { await SB.from('grading_periods').update(patch).eq('code', code); boot(); }
@@ -1181,9 +1278,30 @@ function openBulkAssignClassModal() {
   ]);
 }
 
+let _auditRows = [];
 async function loadAudit() {
-  const { data } = await SB.from('grading_audit_log').select('*').order('created_at', { ascending: false }).limit(200);
-  $('auditBody').innerHTML = (data||[]).map(r => `<tr><td>${new Date(r.created_at).toLocaleString('ar-EG')}</td><td class="name">${esc(r.actor_name||r.actor_username)}</td><td>${esc(r.period_code)}</td><td>${esc(r.subject)}</td><td>${esc(r.class_name)}</td><td class="name">${esc(r.student_name)}</td><td>${esc(r.field_name)}</td><td style="color:var(--err)">${esc(r.old_value||'—')}</td><td style="color:var(--ok);font-weight:700">${esc(r.new_value||'—')}</td></tr>`).join('') || '<tr><td colspan="9">لا توجد تعديلات مسجلة بعد</td></tr>';
+  if ($('audPeriod') && $('audPeriod').options.length <= 1 && st.boot?.periods) {
+    $('audPeriod').innerHTML = '<option value="">كل الفترات</option>' + st.boot.periods.map(p => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join('');
+    const subs = [...new Set((st.boot.subjects || []).map(s => s.subject))];
+    $('audSub').innerHTML = '<option value="">كل المواد</option>' + subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+  }
+  const { data, error } = await SB.rpc('control_get_audit_log', {
+    p_token: st.ctrlToken,
+    p_period: $('audPeriod')?.value || '',
+    p_subject: $('audSub')?.value || '',
+    p_query: $('audQ')?.value || '',
+    p_limit: 400
+  });
+  if (error) return notify(error.message, 'error');
+  _auditRows = data?.items || [];
+  $('auditBody').innerHTML = _auditRows.map(r => `<tr><td>${new Date(r.created_at).toLocaleString('ar-EG')}</td><td class="name">${esc(r.actor_name||r.actor_username)}</td><td>${esc(r.period_code)}</td><td>${esc(r.subject)}</td><td>${esc(r.class_name)}</td><td class="name">${esc(r.student_name)}</td><td>${esc(r.field_name)}</td><td style="color:var(--err)">${esc(r.old_value||'—')}</td><td style="color:var(--ok);font-weight:700">${esc(r.new_value||'—')}</td></tr>`).join('') || '<tr><td colspan="9">لا توجد تعديلات مطابقة</td></tr>';
+}
+function exportAuditExcel() {
+  if (!_auditRows.length) return notify('لا توجد بيانات للتصدير', 'warning');
+  const hdr = ['الوقت','المستخدم','الفترة','المادة','الفصل','الطالب','الخانة','القديمة','الجديدة'];
+  const rows = _auditRows.map(r => [new Date(r.created_at).toLocaleString('ar-EG'), r.actor_name||r.actor_username, r.period_code, r.subject, r.class_name, r.student_name, r.field_name, r.old_value||'', r.new_value||'']);
+  Excel.download([hdr, ...rows], 'سجل_تدقيق_التعديلات.xlsx', 'التدقيق');
+  notify('تم تصدير سجل التدقيق ✓', 'success');
 }
 
 // ===== مركز الاستيراد والتصدير الشامل (Excel .xlsx) =====

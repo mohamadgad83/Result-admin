@@ -161,7 +161,9 @@ th.sticky{background:#f8fafc;z-index:3}
       <div><h3 id="sheetTitle" style="margin:0"></h3><div id="sheetSub" style="font-size:12.5px;color:var(--muted)"></div></div>
       <div class="spacer"></div>
       <button class="btn ghost sm" onclick="showAnalytics()">📊 تحليل الفصل</button>
-      <button class="btn ghost sm" onclick="exportClassExcel()">📤 Excel</button>
+      <button class="btn ghost sm" onclick="exportClassExcel()">📤 تصدير Excel</button>
+      <button class="btn ghost sm" onclick="$('tImpFile').click()">📥 استيراد Excel</button>
+      <input type="file" id="tImpFile" accept=".xlsx,.xls,.csv" class="hidden" onchange="importClassExcel(this)">
       <button class="btn ghost sm" onclick="reloadSheet()">🔄 تحديث</button>
       <button class="btn ghost sm" onclick="printSheet()">🖨️ طباعة</button>
       <div class="view-toggle" title="تبديل طريقة العرض للموبايل أو الكمبيوتر">
@@ -293,6 +295,7 @@ async function loadHome() {
     $('annBar').textContent = ann ? ('📢 ' + ann) : '';
     $('annBar').classList.toggle('hidden', !ann);
     renderHome();
+    if (st.user?.must_change_password) openPwModal(true);
   } catch (err) {
     if (/AUTH:/i.test(err.message)) { sessionStorage.removeItem('g_teacher_token'); $('appView').classList.add('hidden'); $('loginView').classList.remove('hidden'); }
     notify(err.message.replace(/^AUTH:\s*/i, ''), 'error');
@@ -308,8 +311,8 @@ function renderHome() {
     const pr = (a.progress || {})[st.period] || { fields: 0, filled: 0 };
     const tot = (a.students || 0) * (pr.fields || 0);
     const pct = tot ? Math.round(pr.filled / tot * 100) : 0;
-    const cls = pct === 100 && tot ? 'ok' : (pr.filled > 0 ? 'warn' : 'err');
-    const lbl = pct === 100 && tot ? 'مكتمل ✓' : (pr.filled > 0 ? 'قيد الرصد' : 'لم يبدأ');
+    const cls = pr.subject_locked ? 'err' : (pct === 100 && tot ? 'ok' : (pr.filled > 0 ? 'warn' : 'err'));
+    const lbl = pr.subject_locked ? 'مقفول 🔒' : (pct === 100 && tot ? 'مكتمل ✓' : (pr.filled > 0 ? 'قيد الرصد' : 'لم يبدأ'));
     return `<div class="cls-card" data-i="${i}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
         <div><div style="font-size:17px;font-weight:800">${esc(a.subject)}</div><div style="font-size:13px;color:var(--muted)">الصف ${esc(a.grade)} • فصل ${esc(a.class_name)}</div></div>
@@ -444,6 +447,7 @@ async function reloadSheet() {
     }));
     $('sheetTitle').textContent = `${st.cur.subject} — فصل ${st.cur.class_name} (${st.cur.grade})`;
     $('sheetSub').textContent = `الفترة: ${data.period.name} • عدد الطلاب: ${data.students.length}`;
+    $('lockAlert').textContent = data.period.subject_locked ? '🔒 تم قفل رصد هذه المادة من قِبل الإدارة — العرض فقط' : '🔒 الرصد مغلق لهذه الفترة — العرض فقط';
     $('lockAlert').classList.toggle('hidden', !data.period.closed);
     $('editAlert').classList.toggle('hidden', data.period.closed || data.allow_edit);
     updateModeBarUI();
@@ -503,6 +507,42 @@ function exportClassExcel() {
   notify('تم تصدير كشف الفصل إلى Excel ✓', 'success');
 }
 
+async function importClassExcel(input) {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || !st.data) return;
+  if (st.data.period.closed) return notify('الرصد مغلق لهذه الفترة/المادة', 'error');
+  try {
+    const rows = await Excel.read(file);
+    if (!rows.length) return notify('الملف فارغ', 'warn');
+    const byCode = new Map(), byName = new Map();
+    st.data.students.forEach((s, r) => {
+      byCode.set(String(s.code || '').trim(), r);
+      byName.set(String(s.name || '').trim().replace(/\s+/g, ' '), r);
+    });
+    const fCols = st.data.fields.map((f, c) => ({ f, c, keys: Object.keys(rows[0]).filter(k => k.trim().startsWith(f.name)) }));
+    let applied = 0;
+    rows.forEach(row => {
+      const code = String(row['الكود'] || row['كود الطالب'] || row['code'] || '').trim();
+      const name = String(row['اسم الطالب'] || row['الاسم'] || row['name'] || '').trim().replace(/\s+/g, ' ');
+      const r = byCode.has(code) ? byCode.get(code) : byName.get(name);
+      if (r === undefined) return;
+      fCols.forEach(({ f, c, keys }) => {
+        if (!keys.length) return;
+        const raw = row[keys[0]];
+        if (raw === undefined || raw === null || String(raw).trim() === '') return;
+        const el = document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`);
+        if (!el || el.disabled || el.readOnly) return;
+        el.value = normG(raw);
+        onCell(el);
+        applied++;
+      });
+    });
+    refreshStats();
+    notify(applied ? `تم استيراد ${applied} درجة — اضغط حفظ الدرجات للاعتماد ✓` : 'لم يتم مطابقة أعمدة أو طلاب من الملف', applied ? 'success' : 'warn');
+  } catch (e) { notify(e.message || 'فشل قراءة ملف Excel', 'error'); }
+}
+
 function renderTable() {
   const d = st.data;
   const showTot = d.show_total_col !== false;
@@ -543,7 +583,10 @@ function onCell(inp) {
   if (ab && ab.classList.contains('abs-btn')) ab.classList.toggle('on', v === 'غ');
   inp.classList.toggle('low', ok && v !== '' && v !== 'غ' && max > 0 && Number(v) < max * 0.5);
   const hint = inp.closest('td')?.querySelector('.avg-hint');
-  if (hint) hint.textContent = (ok && v !== '' && v !== 'غ') ? `= ${toNormalizedAvg(v, f)} / ${f.avg_max}` : '';
+  if (hint) {
+    if (!ok) { hint.textContent = `❌ الحد الأقصى ${max}`; hint.style.color = '#dc2626'; }
+    else { hint.style.color = ''; hint.textContent = (v !== '' && v !== 'غ') ? `= ${toNormalizedAvg(v, f)} / ${f.avg_max}` : ''; }
+  }
   const origDisp = key in st.dispBase ? st.dispBase[key] : (st.base[key] || '');
   if (v !== origDisp) st.dirty[key] = v; else delete st.dirty[key];
   inp.classList.toggle('dirty', key in st.dirty);
@@ -712,17 +755,36 @@ function printSheet() {
   w.document.close();
 }
 
-function openPwModal() {
-  modal('🔒 تغيير كلمة المرور', '<div class="field"><label>الحالية</label><input class="input" type="password" id="oPw"></div><div class="field"><label>الجديدة</label><input class="input" type="password" id="nPw"></div>', [
+function openPwModal(forced = false) {
+  const btns = [
     { text: 'تحديث', cls: 'ok', onClick: async (c, b) => {
+      const np = $('nPw').value.trim();
+      if (np.length < 6) return notify('كلمة المرور الجديدة يجب ألا تقل عن 6 أحرف', 'error');
       b.disabled = true;
-      const { data, error } = await SB.rpc('grading_change_password', { p_token: st.token, p_old_pw: $('oPw').value, p_new_pw: $('nPw').value });
+      const { data, error } = await SB.rpc('grading_change_password', { p_token: st.token, p_old_pw: $('oPw').value, p_new_pw: np });
       b.disabled = false;
       if (error || !data?.ok) return notify(error?.message || data?.message || 'فشل التحديث', 'error');
-      c(); notify('تم تحديث كلمة المرور ✓', 'success');
-    }},
-    { text: 'إلغاء', cls: 'ghost' }
-  ]);
+      if (st.user) st.user.must_change_password = false;
+      c(); notify('تم تحديث كلمة المرور بنجاح ✓', 'success');
+    }}
+  ];
+  if (!forced) btns.push({ text: 'إلغاء', cls: 'ghost' });
+  const note = forced ? '<div class="alert warn">🔐 لأمان حسابك، يجب تغيير كلمة المرور الافتراضية قبل المتابعة (6 أحرف على الأقل).</div>' : '';
+  modal(forced ? '🔐 تعيين كلمة مرور خاصة بك' : '🔒 تغيير كلمة المرور',
+    note + '<div class="field"><label>كلمة المرور الحالية</label><input class="input" type="password" id="oPw"></div><div class="field"><label>كلمة المرور الجديدة (6 أحرف فأكثر)</label><input class="input" type="password" id="nPw"></div>',
+    btns);
+  if (forced) { const xBtn = document.querySelector('.modal-bg:last-child [data-x]'); if (xBtn) xBtn.style.display = 'none'; }
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      if (nw) nw.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) notify('🔄 يتوفر تحديث جديد للبوابة — حدّث الصفحة للحصول على آخر المزايا', 'info', 7000);
+      });
+    });
+  }).catch(() => {});
 }
 
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !$('sheetView').classList.contains('hidden')) { e.preventDefault(); saveAll(); } });
