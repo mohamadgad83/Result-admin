@@ -91,6 +91,9 @@ th.sticky{background:#f8fafc;z-index:3}
 .tbl-wrap.cards-mode .cell-wrap{width:100%}
 .tbl-wrap.cards-mode .g-in{width:100%;flex:1;padding:9px 6px;font-size:16px}
 .tbl-wrap.cards-mode .abs-btn{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:38px}
+/* زر الغياب متاح أيضاً في وضع الجدول (مدمج وصغير) */
+.tbl-wrap:not(.cards-mode) .abs-btn{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:31px;padding:3px 6px;font-size:12px}
+.abs-legend{font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:6px 10px;margin-top:8px;font-weight:600}
 
 /* تحسين وضع الجدول على الموبايل بحيث لا يغطي الاسم خانات الدرجات أبداً */
 @media (max-width:768px){
@@ -101,7 +104,8 @@ th.sticky{background:#f8fafc;z-index:3}
   .tools .input,.tools .select{flex:1;min-width:120px}
   .tbl-wrap:not(.cards-mode) td.col-code,.tbl-wrap:not(.cards-mode) th.col-code{display:none}
   .tbl-wrap:not(.cards-mode) td.name,.tbl-wrap:not(.cards-mode) th.sticky{position:static;box-shadow:none;max-width:130px;white-space:normal;line-height:1.3;font-size:12.5px}
-  .tbl-wrap:not(.cards-mode) .g-in{width:62px;padding:6px 3px;font-size:14px}
+  .tbl-wrap:not(.cards-mode) .g-in{width:54px;padding:6px 3px;font-size:14px}
+  .tbl-wrap:not(.cards-mode) .abs-btn{min-width:24px;height:30px;padding:2px 5px}
   .savebar{padding:8px 12px;font-size:13px}
 }
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:10px;margin:12px 0}
@@ -187,14 +191,15 @@ th.sticky{background:#f8fafc;z-index:3}
         <select class="select" id="flt"><option value="">كل الطلاب</option><option value="miss">📝 غير مكتمل</option><option value="abs">⚠️ غائب (غ)</option><option value="low">🔻 أقل من 50%</option></select>
         <span class="spacer"></span>
         <select class="select" id="bField"></select>
-        <input class="input" id="bVal" placeholder="القيمة" style="width:85px">
+        <input class="input" id="bVal" placeholder="رقم أو غ" style="width:85px">
         <button class="btn ghost sm" onclick="bulkAct('empty')">⬆️ ملء الفارغ</button>
         <button class="btn ghost sm" onclick="bulkAct('all')">🧮 تعبئة الكل</button>
         <button class="btn ghost sm" onclick="bulkAct('clear')">🧹 تفريغ</button>
         <button class="btn ghost sm" onclick="undoBulk()">↩️ تراجع</button>
       </div>
       <div class="tbl-wrap" id="tblWrap"><table id="gTbl"></table></div>
-      <div style="font-size:12px;color:var(--muted);margin-top:8px">اختصارات: <b>Enter / ↓ / ↑</b> للتنقل • <b>Ctrl+S</b> للحفظ • <b>Ctrl+V</b> للصق عمود من Excel مباشرة • اكتب <b>غ</b> للغياب</div>
+      <div class="abs-legend no-print">⚠️ لتسجيل <b>الغياب</b> في أي وضع (جدول أو بطاقات): اضغط زر <b>غ</b> بجوار الخانة، أو اكتب <b>غ</b> أو <b>-</b> (شرطة) أو <b>*</b> من لوحة الأرقام — وتتحول تلقائياً إلى «غ».</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:6px">اختصارات: <b>Enter / ↓ / ↑</b> للتنقل • <b>Ctrl+S</b> للحفظ • <b>Ctrl+V</b> للصق عمود من Excel مباشرة (يقبل غ)</div>
     </div>
 
     <div class="savebar clean no-print" id="savebar">
@@ -218,9 +223,11 @@ const K = (sid, f) => sid + '\u0001' + f;
 function normG(v) {
   let s = String(v ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0)).replace(/[٫,]/g, '.');
   if (s === '') return '';
-  if (['غ','غياب','غائب','غا','-1'].includes(s)) return 'غ';
+  // رموز الغياب المقبولة: غ / غياب / غائب، أو - و * و -1 (متاحة على لوحة الأرقام في الموبايل)، و A/X للكيبورد الإنجليزي
+  if (ABS_TOKENS.has(s) || ABS_TOKENS.has(s.toLowerCase())) return 'غ';
   return s;
 }
+const ABS_TOKENS = new Set(['غ','غ.','غياب','غائب','غا','-','--','-1','*','a','x','ab','abs']);
 function validG(v, max) {
   if (v === '' || v === 'غ') return true;
   const n = Number(v);
@@ -544,6 +551,11 @@ function onCell(inp) {
 }
 
 $('gTbl').oninput = e => { if (e.target.classList.contains('g-in')) { onCell(e.target); refreshStats(); } };
+// عند مغادرة الخانة: تحويل أي رمز غياب (- أو * أو A ...) إلى «غ» ظاهرة
+$('gTbl').addEventListener('change', e => {
+  const t = e.target; if (!t.classList.contains('g-in')) return;
+  if (normG(t.value) === 'غ' && t.value.trim() !== 'غ') { t.value = 'غ'; onCell(t); refreshStats(); }
+});
 $('gTbl').onfocusin = e => { if (e.target.classList.contains('g-in')) e.target.select(); };
 $('gTbl').onkeydown = e => {
   if (!e.target.classList.contains('g-in')) return;
@@ -681,10 +693,11 @@ function showAnalytics() {
     const nums = []; let abs = 0, low = 0, emp = 0;
     d.students.forEach((s, r) => {
       const v = normG(document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`).value);
-      if (v === '') emp++; else if (v === 'غ') abs++; else { const n = Number(v); if (isFinite(n)) { nums.push(n); if (f.max > 0 && n < f.max * 0.5) low++; } }
+      const mx = fieldMax(f);
+      if (v === '') emp++; else if (v === 'غ') abs++; else { const n = Number(v); if (isFinite(n)) { nums.push(n); if (mx > 0 && n < mx * 0.5) low++; } }
     });
     const avg = nums.length ? (nums.reduce((a,b)=>a+b,0)/nums.length).toFixed(1) : '—';
-    return `<tr><td class="name">${esc(f.name)} (${f.max})</td><td>${nums.length}</td><td><b>${avg}</b></td><td>${nums.length?Math.max(...nums):'—'}</td><td>${nums.length?Math.min(...nums):'—'}</td><td>${abs}</td><td>${low}</td><td>${emp}</td></tr>`;
+    return `<tr><td class="name">${esc(f.name)} (${fieldMax(f)})</td><td>${nums.length}</td><td><b>${avg}</b></td><td>${nums.length?Math.max(...nums):'—'}</td><td>${nums.length?Math.min(...nums):'—'}</td><td>${abs}</td><td>${low}</td><td>${emp}</td></tr>`;
   }).join('');
   modal('📊 تحليل أداء الفصل', `<table><thead><tr><th>الحقل</th><th>مرصود</th><th>المتوسط</th><th>أعلى</th><th>أقل</th><th>غياب</th><th>&lt;50%</th><th>فارغ</th></tr></thead><tbody>${rows}</tbody></table>`);
 }
@@ -693,8 +706,9 @@ function printSheet() {
   const d = st.data;
   const w = window.open('', '_blank', 'width=960,height=720');
   if (!w) return notify('اسمح بالنوافذ المنبثقة للطباعة', 'error');
-  const rows = d.students.map((s, r) => `<tr><td>${r+1}</td><td>${esc(s.code)}</td><td style="text-align:right;font-weight:700">${esc(s.name)}</td>${d.fields.map((f,c)=>`<td>${esc(document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`).value||'—')}</td>`).join('')}</tr>`).join('');
-  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>كشف الدرجات</title><style>body{font-family:Tahoma;padding:16px}h2{text-align:center;color:#0f766e}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #334155;padding:5px;text-align:center}th{background:#0f766e;color:#fff}@media print{.np{display:none}}</style></head><body><h2>${esc(st.settings.school_name||'')} — ${esc(st.cur.subject)} (فصل ${esc(st.cur.class_name)})</h2><p style="text-align:center">المعلم: ${esc(st.user.name)} • الفترة: ${esc(d.period.name)}</p><table><thead><tr><th>م</th><th>الكود</th><th>الاسم</th>${d.fields.map(f=>`<th>${esc(f.name)} (${f.max})</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table><div class="np" style="text-align:center;margin-top:14px"><button onclick="window.print()">🖨️ طباعة</button></div></body></html>`);
+  const showTot = d.show_total_col !== false;
+  const rows = d.students.map((s, r) => `<tr><td>${r+1}</td><td>${esc(s.code)}</td><td style="text-align:right;font-weight:700">${esc(s.name)}</td>${d.fields.map((f,c)=>`<td>${esc(document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`).value||'—')}</td>`).join('')}${showTot ? `<td><b>${esc(calcRowCtrlTotal(r))}</b></td>` : ''}</tr>`).join('');
+  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>كشف الدرجات</title><style>body{font-family:Tahoma;padding:16px}h2{text-align:center;color:#0f766e}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #334155;padding:5px;text-align:center}th{background:#0f766e;color:#fff}@media print{.np{display:none}}</style></head><body><h2>${esc(st.settings.school_name||'')} — ${esc(st.cur.subject)} (فصل ${esc(st.cur.class_name)})</h2><p style="text-align:center">المعلم: ${esc(st.user.name)} • الفترة: ${esc(d.period.name)}</p><table><thead><tr><th>م</th><th>الكود</th><th>الاسم</th>${d.fields.map(f=>`<th>${esc(f.name)} (${fieldMax(f)})</th>`).join('')}${showTot ? `<th>الكنترول (${esc(d.subject_eval_max || 70)})</th>` : ''}</tr></thead><tbody>${rows}</tbody></table><div class="np" style="text-align:center;margin-top:14px"><button onclick="window.print()">🖨️ طباعة</button></div></body></html>`);
   w.document.close();
 }
 
