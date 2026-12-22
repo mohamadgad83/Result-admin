@@ -70,6 +70,13 @@ th.sticky{background:#f8fafc;z-index:3}
 .view-toggle{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:3px}
 .view-toggle button{border:0;background:transparent;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
 .view-toggle button.active{background:var(--pri);color:#fff}
+.mode-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#f0fdfa;border:1.5px solid #99f6e4;border-radius:12px;padding:10px 14px;margin-bottom:12px}
+.mode-pill{display:inline-flex;background:#fff;border:1.5px solid #5eead4;border-radius:10px;padding:3px;gap:3px}
+.mode-pill button{border:0;background:transparent;padding:6px 12px;border-radius:8px;font-size:12.5px;font-weight:700;color:#0f766e;cursor:pointer}
+.mode-pill button.active{background:var(--pri);color:#fff}
+.mode-pill button:disabled{opacity:.45;cursor:not-allowed}
+.avg-hint{display:block;font-size:11px;color:#0f766e;font-weight:700;margin-top:2px;min-height:14px}
+.tot-badge{display:inline-block;padding:4px 9px;border-radius:8px;background:#f0fdfa;border:1px solid #99f6e4;color:#0f766e;font-weight:800;font-size:13px;min-width:52px}
 
 /* وضع البطاقات المريح للموبايل الرأسي */
 .tbl-wrap.cards-mode{max-height:none;border:0;background:transparent;overflow:visible}
@@ -160,6 +167,14 @@ th.sticky{background:#f8fafc;z-index:3}
     </div>
     <div id="lockAlert" class="alert err hidden">🔒 الرصد مغلق لهذه الفترة — العرض فقط</div>
     <div id="editAlert" class="alert info hidden">ℹ️ لا يمكن تعديل الدرجات المحفوظة مسبقاً، يمكنك رصد الخانات الفارغة فقط</div>
+    <div id="modeBar" class="mode-bar hidden no-print">
+      <b style="color:var(--pri);font-size:13px">🧮 طريقة الرصد:</b>
+      <div class="mode-pill">
+        <button type="button" id="emAvg" onclick="setEntryMode('avg')">متوسط مباشر (15/15/10)</button>
+        <button type="button" id="emSum" onclick="setEntryMode('sum')">مجموع الأسابيع (يحوَّل تلقائياً)</button>
+      </div>
+      <span id="modeInfo" style="font-size:12px;color:#115e59;font-weight:600"></span>
+    </div>
 
     <div class="card">
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -197,7 +212,7 @@ th.sticky{background:#f8fafc;z-index:3}
 <script>
 const $ = id => document.getElementById(id);
 const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
-const st = { token: null, user: null, settings: {}, periods: [], assigns: [], period: null, cur: null, data: null, base: {}, dirty: {}, undo: null, saving: false };
+const st = { token: null, user: null, settings: {}, periods: [], assigns: [], period: null, cur: null, data: null, base: {}, dispBase: {}, dirty: {}, undo: null, saving: false, entryMode: 'avg' };
 const K = (sid, f) => sid + '\u0001' + f;
 
 function normG(v) {
@@ -317,18 +332,114 @@ function backHome() {
   loadHome();
 }
 
+function fieldDiv(f) { return Math.max(1, Number(f.divisor || st.data?.weeks_divisor || 12)); }
+function fieldMax(f) { return (f.is_weekly_sum && st.entryMode === 'sum') ? Number(f.max || 0) : Number(f.avg_max || f.max || 0); }
+function toDisplayVal(rawObj, f) {
+  if (!rawObj) return '';
+  const avgStr = normG(rawObj.avg ?? '');
+  if (avgStr === '' || avgStr === 'غ') return avgStr;
+  if (f.is_weekly_sum && st.entryMode === 'sum') {
+    if (rawObj.mode === 'sum' && rawObj.raw !== undefined && rawObj.raw !== '') return normG(rawObj.raw);
+    const n = Number(avgStr);
+    return isFinite(n) ? String(Math.round(n * fieldDiv(f) * 100) / 100) : '';
+  }
+  return avgStr;
+}
+function toNormalizedAvg(v, f) {
+  const n = normG(v);
+  if (n === '' || n === 'غ') return n;
+  const num = Number(n);
+  if (!isFinite(num)) return n;
+  if (f.is_weekly_sum && st.entryMode === 'sum') {
+    const cap = Number(f.avg_max || f.max || 999);
+    return String(Math.min(cap, Math.round((num / fieldDiv(f)) * 100) / 100));
+  }
+  return String(Math.round(num * 100) / 100);
+}
+function avgFromServerToDisplay(avgTxt, f) {
+  const s = normG(avgTxt);
+  if (s === '' || s === 'غ') return s;
+  if (f.is_weekly_sum && st.entryMode === 'sum') {
+    const n = Number(s);
+    return isFinite(n) ? String(Math.round(n * fieldDiv(f) * 100) / 100) : s;
+  }
+  return s;
+}
+function calcRowCtrlTotal(r) {
+  const d = st.data; if (!d) return '—';
+  let sum = 0, any = false;
+  d.fields.forEach((f, c) => {
+    const el = document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`);
+    const v = el ? normG(el.value) : '';
+    if (v === '' || v === 'غ') return;
+    if (!validG(v, fieldMax(f))) return;
+    const av = Number(toNormalizedAvg(v, f));
+    if (isFinite(av)) { sum += av; any = true; }
+  });
+  if (!any) return '—';
+  const ctrlDiv = Math.max(0.01, Number(d.ctrl_eval_divisor || 1));
+  const baseMax = Math.max(1, Number(d.ctrl_eval_base_max || 70));
+  const subMax = Number(d.subject_eval_max || 70);
+  const res = Math.min(subMax, Math.round(((sum / ctrlDiv) * (subMax / baseMax)) * 10) / 10);
+  return String(res);
+}
+function updateModeBarUI() {
+  const d = st.data; if (!d) return;
+  const pol = d.entry_policy || 'teacher_choice';
+  const hasWeekly = (d.fields || []).some(f => f.is_weekly_sum);
+  $('modeBar').classList.toggle('hidden', !hasWeekly);
+  if (!hasWeekly) return;
+  $('emAvg').classList.toggle('active', st.entryMode === 'avg');
+  $('emSum').classList.toggle('active', st.entryMode === 'sum');
+  $('emAvg').disabled = (pol === 'sum_only');
+  $('emSum').disabled = (pol === 'avg_only');
+  const w = Number(d.weeks_divisor || 12);
+  const polLbl = pol === 'avg_only' ? ' (الإدارة فرضت المتوسط فقط)' : (pol === 'sum_only' ? ' (الإدارة فرضت المجموع فقط)' : '');
+  const ctrlDiv = Math.max(0.01, Number(d.ctrl_eval_divisor || 1));
+  const subMax = Number(d.subject_eval_max || 70);
+  const divNote = ctrlDiv !== 1 ? ` • الكنترول ÷ ${ctrlDiv} (من ${subMax})` : ` • يُرحَّل للكنترول من ${subMax}`;
+  $('modeInfo').textContent = (st.entryMode === 'sum'
+    ? `اكتب مجموع ${w} أسبوع — يُقسَم تلقائياً على ${w} عند الحفظ`
+    : 'اكتب المتوسط مباشرة كما سيُرحّل للكنترول') + polLbl + divNote;
+}
+function setEntryMode(mode) {
+  const d = st.data; if (!d) return;
+  const pol = d.entry_policy || 'teacher_choice';
+  if (pol === 'avg_only' && mode !== 'avg') return;
+  if (pol === 'sum_only' && mode !== 'sum') return;
+  if (mode === st.entryMode) return;
+  if (Object.keys(st.dirty).length && !confirm('لديك تغييرات غير محفوظة. تبديل طريقة الرصد سيعيد تحميل القيم المحفوظة — هل تريد المتابعة؟')) return;
+  st.entryMode = mode;
+  st.dirty = {};
+  try { localStorage.setItem('t_entry_mode_' + st.period, mode); } catch (_) {}
+  updateModeBarUI();
+  renderTable();
+}
+
 async function reloadSheet() {
   try {
     const { data, error } = await SB.rpc('teacher_load_class', {
       p_token: st.token, p_period: st.period, p_subject: st.cur.subject, p_grade: st.cur.grade, p_class: st.cur.class_name
     });
     if (error) throw error;
-    st.data = data; st.base = {}; st.dirty = {};
-    data.students.forEach(s => data.fields.forEach(f => { st.base[K(s.id, f.name)] = normG(s.grades[f.name] || ''); }));
+    st.data = data; st.base = {}; st.dispBase = {}; st.dirty = {};
+    const hasWeekly = (data.fields || []).some(f => f.is_weekly_sum);
+    const pol = data.entry_policy || 'teacher_choice';
+    if (!hasWeekly || pol === 'avg_only') st.entryMode = 'avg';
+    else if (pol === 'sum_only') st.entryMode = 'sum';
+    else {
+      const saved = localStorage.getItem('t_entry_mode_' + st.period);
+      st.entryMode = (saved === 'avg' || saved === 'sum') ? saved : 'sum';
+    }
+    data.students.forEach(s => data.fields.forEach(f => {
+      const rg = (s.raw_grades || {})[f.name] || { avg: s.grades[f.name] || '', raw: s.grades[f.name] || '', mode: 'avg' };
+      st.base[K(s.id, f.name)] = normG(rg.avg || '');
+    }));
     $('sheetTitle').textContent = `${st.cur.subject} — فصل ${st.cur.class_name} (${st.cur.grade})`;
     $('sheetSub').textContent = `الفترة: ${data.period.name} • عدد الطلاب: ${data.students.length}`;
     $('lockAlert').classList.toggle('hidden', !data.period.closed);
     $('editAlert').classList.toggle('hidden', data.period.closed || data.allow_edit);
+    updateModeBarUI();
     renderTable();
     // استرجاع مسودة محلية إن وجدت
     try {
@@ -378,31 +489,45 @@ function fillStudentMax(r) {
 
 function exportClassExcel() {
   const d = st.data; if (!d) return;
-  const hdr = ['م', 'الكود', 'اسم الطالب', ...d.fields.map(f => `${f.name} (${f.max})`)];
-  const rows = d.students.map((s, r) => [r + 1, s.code, s.name, ...d.fields.map((f, c) => document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`)?.value || '')]);
+  const showTot = d.show_total_col !== false;
+  const hdr = ['م', 'الكود', 'اسم الطالب', ...d.fields.map(f => `${f.name} (${fieldMax(f)})`), ...(showTot ? [`المحول للكنترول (${d.subject_eval_max || 70})`] : [])];
+  const rows = d.students.map((s, r) => [r + 1, s.code, s.name, ...d.fields.map((f, c) => document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`)?.value || ''), ...(showTot ? [calcRowCtrlTotal(r)] : [])]);
   Excel.download([hdr, ...rows], `رصد_${st.cur.subject}_فصل_${st.cur.class_name}_${st.period}.xlsx`, 'الدرجات');
   notify('تم تصدير كشف الفصل إلى Excel ✓', 'success');
 }
 
 function renderTable() {
   const d = st.data;
-  const th = `<thead><tr><th class="col-seq">م</th><th class="col-code">الكود</th><th class="sticky">اسم الطالب</th>${d.fields.map(f => `<th>${esc(f.name)}<div style="font-size:11px;color:var(--muted)">من ${f.max}</div></th>`).join('')}</tr></thead>`;
+  const showTot = d.show_total_col !== false;
+  const subMax = Number(d.subject_eval_max || 70);
+  st.dispBase = {};
+  const th = `<thead><tr><th class="col-seq">م</th><th class="col-code">الكود</th><th class="sticky">اسم الطالب</th>${d.fields.map(f => {
+    const mx = fieldMax(f);
+    const sub = (f.is_weekly_sum && st.entryMode === 'sum') ? `من ${mx} (÷${fieldDiv(f)} → ${f.avg_max})` : `من ${mx}`;
+    return `<th>${esc(f.name)}<div style="font-size:11px;color:var(--muted)">${sub}</div></th>`;
+  }).join('')}${showTot ? `<th>الكنترول<div style="font-size:11px;color:var(--pri)">من ${subMax}</div></th>` : ''}</tr></thead>`;
   const tb = d.students.map((s, r) => `<tr data-r="${r}"><td class="col-seq" style="color:var(--muted)">${r+1}</td><td class="col-code" style="color:var(--muted)">${esc(s.code)}</td><td class="name sticky"><span>${r+1}. ${esc(s.name)}</span><span class="m-code">(${esc(s.code)})</span>${d.period.closed ? '' : `<button type="button" class="card-max-btn" onclick="fillStudentMax(${r})">✓ ملء كامل</button>`}</td>${
     d.fields.map((f, c) => {
-      const v = st.base[K(s.id, f.name)];
-      const ro = d.period.closed || (!d.allow_edit && v !== '');
-      const low = v !== '' && v !== 'غ' && f.max > 0 && Number(v) < f.max * 0.5;
-      return `<td class="g-cell" data-label="${esc(f.name)} (من ${f.max})"><div class="cell-wrap"><input class="g-in ${v==='غ'?'abs':''} ${low?'low':''}" inputmode="decimal" data-r="${r}" data-c="${c}" data-sid="${s.id}" data-f="${esc(f.name)}" data-max="${f.max}" value="${esc(v)}" ${ro ? (d.period.closed ? 'disabled' : 'readonly') : ''}>${ro ? '' : `<button type="button" class="abs-btn ${v==='غ'?'on':''}" onclick="toggleCellAbsent(this)" title="تسجيل غياب">غ</button>`}</div></td>`;
+      const mx = fieldMax(f);
+      const rg = (s.raw_grades || {})[f.name] || { avg: s.grades[f.name] || '', raw: s.grades[f.name] || '', mode: 'avg' };
+      const v = toDisplayVal(rg, f);
+      st.dispBase[K(s.id, f.name)] = v;
+      const ro = d.period.closed || (!d.allow_edit && st.base[K(s.id, f.name)] !== '');
+      const low = v !== '' && v !== 'غ' && mx > 0 && Number(v) < mx * 0.5;
+      const hint = (f.is_weekly_sum && st.entryMode === 'sum' && v !== '' && v !== 'غ') ? `= ${toNormalizedAvg(v, f)} / ${f.avg_max}` : '';
+      const lbl = (f.is_weekly_sum && st.entryMode === 'sum') ? `${f.name} (من ${mx} ÷${fieldDiv(f)})` : `${f.name} (من ${mx})`;
+      return `<td class="g-cell" data-label="${esc(lbl)}"><div class="cell-wrap"><input class="g-in ${v==='غ'?'abs':''} ${low?'low':''}" inputmode="decimal" data-r="${r}" data-c="${c}" data-sid="${s.id}" data-f="${esc(f.name)}" data-max="${mx}" value="${esc(v)}" ${ro ? (d.period.closed ? 'disabled' : 'readonly') : ''}>${ro ? '' : `<button type="button" class="abs-btn ${v==='غ'?'on':''}" onclick="toggleCellAbsent(this)" title="تسجيل غياب">غ</button>`}</div>${(f.is_weekly_sum && st.entryMode === 'sum') ? `<span class="avg-hint">${esc(hint)}</span>` : ''}</td>`;
     }).join('')
-  }</tr>`).join('');
+  }${showTot ? `<td class="g-cell" data-label="المحول للكنترول (من ${subMax})"><span class="tot-badge" id="rt_${r}">—</span></td>` : ''}</tr>`).join('');
   $('gTbl').innerHTML = th + '<tbody>' + tb + '</tbody>';
-  $('bField').innerHTML = '<option value="">— اختر العمود —</option>' + d.fields.map((f, c) => `<option value="${c}">${esc(f.name)} (${f.max})</option>`).join('');
+  $('bField').innerHTML = '<option value="">— اختر العمود —</option>' + d.fields.map((f, c) => `<option value="${c}">${esc(f.name)} (${fieldMax(f)})</option>`).join('');
   $('srch').value = ''; $('flt').value = '';
   autoDetectViewMode();
   refreshStats();
 }
 
 function onCell(inp) {
+  const f = st.data.fields[+inp.dataset.c] || { max: Number(inp.dataset.max || 0) };
   const v = normG(inp.value), max = Number(inp.dataset.max || 0), ok = validG(v, max);
   const key = K(inp.dataset.sid, inp.dataset.f);
   inp.classList.toggle('bad', !ok);
@@ -410,7 +535,10 @@ function onCell(inp) {
   const ab = inp.nextElementSibling;
   if (ab && ab.classList.contains('abs-btn')) ab.classList.toggle('on', v === 'غ');
   inp.classList.toggle('low', ok && v !== '' && v !== 'غ' && max > 0 && Number(v) < max * 0.5);
-  if (v !== st.base[key]) st.dirty[key] = v; else delete st.dirty[key];
+  const hint = inp.closest('td')?.querySelector('.avg-hint');
+  if (hint) hint.textContent = (ok && v !== '' && v !== 'غ') ? `= ${toNormalizedAvg(v, f)} / ${f.avg_max}` : '';
+  const origDisp = key in st.dispBase ? st.dispBase[key] : (st.base[key] || '');
+  if (v !== origDisp) st.dirty[key] = v; else delete st.dirty[key];
   inp.classList.toggle('dirty', key in st.dirty);
   try { if (Object.keys(st.dirty).length) localStorage.setItem(draftKey(), JSON.stringify(st.dirty)); else localStorage.removeItem(draftKey()); } catch (_) {}
 }
@@ -457,8 +585,9 @@ function refreshStats() {
       const el = document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`);
       const v = el ? normG(el.value) : '';
       if (v !== '') n++;
-      if (!validG(v, f.max)) bad++;
+      if (!validG(v, fieldMax(f))) bad++;
     });
+    const rt = $('rt_' + r); if (rt) rt.textContent = calcRowCtrlTotal(r);
     filled += n; if (F && n === F) comp++;
   });
   const pct = tot ? Math.round(filled / tot * 100) : 0;
@@ -478,7 +607,7 @@ function applyFlt() {
     const tr = document.querySelector(`#gTbl tr[data-r="${r}"]`);
     let show = !q || s.name.toLowerCase().includes(q) || String(s.code).toLowerCase().includes(q);
     if (show && m) {
-      const vals = st.data.fields.map((f, c) => ({ v: normG(document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`).value), max: f.max }));
+      const vals = st.data.fields.map((f, c) => ({ v: normG(document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`).value), max: fieldMax(f) }));
       if (m === 'miss') show = vals.some(x => x.v === '');
       else if (m === 'abs') show = vals.some(x => x.v === 'غ');
       else if (m === 'low') show = vals.some(x => x.v !== '' && x.v !== 'غ' && x.max > 0 && Number(x.v) < x.max * 0.5);
@@ -490,10 +619,10 @@ $('srch').oninput = applyFlt; $('flt').onchange = applyFlt;
 
 function bulkAct(type) {
   const c = $('bField').value; if (c === '') return notify('اختر العمود أولاً', 'warning');
-  const f = st.data.fields[+c];
+  const f = st.data.fields[+c], mx = fieldMax(f);
   let v = normG($('bVal').value);
-  if (type === 'empty' && $('bVal').value === '') v = String(f.max);
-  if (type !== 'clear' && (v === '' || !validG(v, f.max))) return notify('قيمة غير صحيحة', 'warning');
+  if (type === 'empty' && $('bVal').value === '') v = String(mx);
+  if (type !== 'clear' && (v === '' || !validG(v, mx))) return notify('قيمة غير صحيحة', 'warning');
   const vis = [...document.querySelectorAll('#gTbl tbody tr')].filter(tr => tr.style.display !== 'none').map(tr => +tr.dataset.r);
   let targets = vis.map(r => document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`)).filter(el => el && !el.disabled && !el.readOnly);
   if (type === 'empty') targets = targets.filter(el => normG(el.value) === '');
@@ -512,24 +641,34 @@ async function saveAll(forceKeys) {
   const keys = forceKeys || Object.keys(st.dirty);
   if (!keys.length) return notify('لا توجد تغييرات للحفظ', 'info');
   if (document.querySelector('#gTbl .g-in.bad')) return notify('صحّح القيم الحمراء الخاطئة أولاً', 'error');
-  const changes = keys.map(k => { const [sid, fn] = k.split('\u0001'); return { student_id: sid, field: fn, value: st.dirty[k], base: st.base[k] || '' }; });
+  const changes = keys.map(k => { const [sid, fn] = k.split('\u0001'); return { student_id: sid, field: fn, value: st.dirty[k], base: st.base[k] || '', mode: st.entryMode }; });
   st.saving = true; refreshStats();
   try {
     const { data, error } = await SB.rpc('teacher_save_grades', {
       p_token: st.token, p_period: st.period, p_subject: st.cur.subject, p_grade: st.cur.grade, p_class: st.cur.class_name, p_changes: changes
     });
     if (error) throw error;
+    const fMap = Object.fromEntries((st.data.fields || []).map(f => [f.name, f]));
     (data.saved || []).forEach(x => {
-      const k = K(x.student_id, x.field); st.base[k] = x.value; delete st.dirty[k];
+      const k = K(x.student_id, x.field);
+      const f = fMap[x.field] || {};
+      const disp = (st.entryMode === 'sum' && x.mode === 'sum' && x.raw !== undefined && x.raw !== '') ? normG(x.raw) : normG(x.value);
+      st.base[k] = normG(x.value); st.dispBase[k] = disp; delete st.dirty[k];
+      const stu = (st.data.students || []).find(s => s.id === x.student_id);
+      if (stu) { stu.grades[x.field] = x.value; stu.raw_grades = stu.raw_grades || {}; stu.raw_grades[x.field] = { avg: x.value, raw: x.raw ?? x.value, mode: x.mode || 'avg' }; }
       const el = document.querySelector(`.g-in[data-sid="${x.student_id}"][data-f="${CSS.escape(x.field)}"]`);
-      if (el) { el.value = x.value; el.classList.remove('dirty'); }
+      if (el) {
+        el.value = disp; el.classList.remove('dirty');
+        const hint = el.closest('td')?.querySelector('.avg-hint');
+        if (hint) hint.textContent = (disp !== '' && disp !== 'غ') ? `= ${normG(x.value)} / ${f.avg_max}` : '';
+      }
     });
     if (!Object.keys(st.dirty).length) localStorage.removeItem(draftKey());
     if (data.conflicts?.length) {
       modal(`⚠️ تعارض في ${data.conflicts.length} خانة`,
-        `<p>زميل آخر عدّل هذه الخانات أثناء فتحك للكشف:</p><table><thead><tr><th>الطالب</th><th>الخانة</th><th>القيمة الحالية</th><th>قيمتك</th></tr></thead><tbody>${data.conflicts.map(c => `<tr><td class="name">${esc(c.name)}</td><td>${esc(c.field)}</td><td><b>${esc(c.server||'—')}</b></td><td style="color:#d97706"><b>${esc(c.mine||'—')}</b></td></tr>`).join('')}</tbody></table>`, [
-        { text: 'اعتماد القيم الحالية', cls: 'ghost', onClick: c => { c(); data.conflicts.forEach(x => { const k = K(x.student_id, x.field); st.base[k] = x.server; delete st.dirty[k]; const el = document.querySelector(`.g-in[data-sid="${x.student_id}"][data-f="${CSS.escape(x.field)}"]`); if (el) { el.value = x.server; onCell(el); } }); refreshStats(); } },
-        { text: 'استبدالها بقيمي', cls: 'err', onClick: c => { c(); const fk = data.conflicts.map(x => { const k = K(x.student_id, x.field); st.base[k] = x.server; return k; }); saveAll(fk); } }
+        `<p>زميل آخر عدّل هذه الخانات أثناء فتحك للكشف (القيم المعروضة كمتوسط موحّد):</p><table><thead><tr><th>الطالب</th><th>الخانة</th><th>القيمة الحالية</th><th>قيمتك</th></tr></thead><tbody>${data.conflicts.map(c => `<tr><td class="name">${esc(c.name)}</td><td>${esc(c.field)}</td><td><b>${esc(c.server||'—')}</b></td><td style="color:#d97706"><b>${esc(c.mine||'—')}</b></td></tr>`).join('')}</tbody></table>`, [
+        { text: 'اعتماد القيم الحالية', cls: 'ghost', onClick: c => { c(); data.conflicts.forEach(x => { const k = K(x.student_id, x.field); const f = fMap[x.field] || {}; const dv = avgFromServerToDisplay(x.server, f); st.base[k] = normG(x.server); st.dispBase[k] = dv; delete st.dirty[k]; const el = document.querySelector(`.g-in[data-sid="${x.student_id}"][data-f="${CSS.escape(x.field)}"]`); if (el) { el.value = dv; onCell(el); } }); refreshStats(); } },
+        { text: 'استبدالها بقيمي', cls: 'err', onClick: c => { c(); const fk = data.conflicts.map(x => { const k = K(x.student_id, x.field); st.base[k] = normG(x.server); return k; }); saveAll(fk); } }
       ]);
     } else notify(`تم حفظ ${data.written} درجة بنجاح ✓`, 'success');
   } catch (err) { notify(err.message, 'error'); }

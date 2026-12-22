@@ -190,12 +190,30 @@ td.name{text-align:right;font-weight:700}
           <div class="field"><label>نظام احتساب النتيجة</label>
             <select class="select" id="sMode"><option value="t1">الترم الأول فقط</option><option value="t2">الترم الثاني فقط</option><option value="avg">متوسط الترمين (ت1+ت2)÷2</option><option value="sum">مجموع الترمين</option></select>
           </div>
-          <div class="field"><label>معامل قسمة مجموع الأسابيع (افتراضي 10)</label><input class="input" type="number" id="sDiv" value="10"></div>
+          <div class="field"><label>معامل قسمة مجموع الأسابيع (12 أسبوع: 180/180/120)</label>
+            <div class="row" style="gap:6px"><input class="input" type="number" id="sDiv" value="12" style="flex:1"><button type="button" class="btn ghost sm" onclick="syncWeeksMaxes()" title="تحديث النهاية العظمى لكل أعمدة مجموع الأسابيع تلقائياً">🔄 تحديث العظمى</button></div>
+          </div>
+          <div class="field"><label>سياسة إدخال المعلم (متوسط / مجموع)</label>
+            <select class="select" id="sEntryPol">
+              <option value="teacher_choice">يختار المعلم (متوسط أو مجموع)</option>
+              <option value="avg_only">إلزام المعلم بالمتوسط فقط</option>
+              <option value="sum_only">إلزام المعلم بمجموع الأسابيع فقط</option>
+            </select>
+          </div>
+          <div class="field"><label>عرض التقييمات داخل شيت الكنترول</label>
+            <select class="select" id="sCtrlEvalDisp">
+              <option value="total_only">إجمالي التقييم فقط (مختصر)</option>
+              <option value="detailed_fields">إظهار كل عمود مفرداً + الإجمالي</option>
+            </select>
+          </div>
+          <div class="field"><label>معامل قسمة التقييم عند ترحيله للكنترول (1 = بدون قسمة)</label><input class="input" type="number" step="0.01" min="0.01" id="sCtrlEvalDiv" value="1"></div>
+          <div class="field"><label>القاعدة المرجعية لإجمالي التقييم (افتراضي 70)</label><input class="input" type="number" step="1" min="1" id="sCtrlBaseMax" value="70"></div>
         </div>
-        <div class="row admin-only" style="margin-top:6px">
+        <div class="row admin-only" style="margin-top:6px;flex-wrap:wrap;gap:14px">
           <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sReqT2"> اشتراط حضور اختبار الترم الثاني</label>
+          <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sTeacherShowTot" checked> إظهار عمود "المحول للكنترول" في صفحة المعلم</label>
           <span class="spacer"></span>
-          <button class="btn" onclick="saveCtrlRules()">💾 حفظ شروط النجاح</button>
+          <button class="btn" onclick="saveCtrlRules()">💾 حفظ قواعد الرصد والنجاح</button>
         </div>
       </div>
 
@@ -537,7 +555,12 @@ function renderSettingsUI() {
   $('sT1P').innerHTML = pOpts; $('sT2P').innerHTML = '<option value="">— غير محدد —</option>' + pOpts;
   $('sT1P').value = S.ctrl_t1_period || 'WF'; $('sT2P').value = S.ctrl_t2_period || 'WF2';
   $('sMinTot').value = S.ctrl_min_total_pct || 50; $('sMinEx').value = S.ctrl_min_exam_pct || 30;
-  $('sMode').value = S.ctrl_year_mode || 't1'; $('sDiv').value = S.eval_weeks_divisor || 10;
+  $('sMode').value = S.ctrl_year_mode || 't1'; $('sDiv').value = S.eval_weeks_divisor || 12;
+  if ($('sEntryPol')) $('sEntryPol').value = S.teacher_entry_policy || 'teacher_choice';
+  if ($('sCtrlEvalDisp')) $('sCtrlEvalDisp').value = S.control_eval_display || 'total_only';
+  if ($('sCtrlEvalDiv')) $('sCtrlEvalDiv').value = S.ctrl_eval_divisor || 1;
+  if ($('sCtrlBaseMax')) $('sCtrlBaseMax').value = S.ctrl_eval_base_max || 70;
+  if ($('sTeacherShowTot')) $('sTeacherShowTot').checked = S.teacher_show_total_col !== 'false';
   $('sReqT2').checked = S.ctrl_require_t2_attend !== 'false';
   const pub = S.results_published === 'true';
   $('pubToggle').checked = pub;
@@ -579,10 +602,25 @@ async function saveCtrlRules() {
     await Promise.all([
       upsertSetting('ctrl_t1_period', $('sT1P').value), upsertSetting('ctrl_t2_period', $('sT2P').value),
       upsertSetting('ctrl_min_total_pct', $('sMinTot').value), upsertSetting('ctrl_min_exam_pct', $('sMinEx').value),
-      upsertSetting('ctrl_year_mode', $('sMode').value), upsertSetting('eval_weeks_divisor', $('sDiv').value),
+      upsertSetting('ctrl_year_mode', $('sMode').value), upsertSetting('eval_weeks_divisor', $('sDiv').value || 12),
+      upsertSetting('teacher_entry_policy', $('sEntryPol')?.value || 'teacher_choice'),
+      upsertSetting('control_eval_display', $('sCtrlEvalDisp')?.value || 'total_only'),
+      upsertSetting('ctrl_eval_divisor', $('sCtrlEvalDiv')?.value || 1),
+      upsertSetting('ctrl_eval_base_max', $('sCtrlBaseMax')?.value || 70),
+      upsertSetting('teacher_show_total_col', $('sTeacherShowTot')?.checked !== false ? 'true' : 'false'),
       upsertSetting('ctrl_require_t2_attend', $('sReqT2').checked ? 'true' : 'false')
     ]);
-    st.computed = null; notify('تم حفظ شروط النجاح المرنة ✓', 'success'); boot();
+    st.computed = null; notify('تم حفظ قواعد الرصد والنجاح المرنة ✓', 'success'); boot();
+  } catch (e) { notify(e.message, 'error'); }
+}
+async function syncWeeksMaxes() {
+  const w = Number($('sDiv').value) || 12;
+  if (!confirm(`تحديث النهاية العظمى لكل أعمدة مجموع الأسابيع لتساوي (المتوسط × ${w})؟ مثال: 15×${w}=${15*w} و10×${w}=${10*w}`)) return;
+  try {
+    const { data, error } = await SB.rpc('admin_sync_period_maxes', { p_weeks: w });
+    if (error) throw error;
+    notify(`تم تحديث العظمى بناءً على ${data.weeks} أسبوع ✓`, 'success');
+    boot();
   } catch (e) { notify(e.message, 'error'); }
 }
 async function saveSchoolSettings() {
@@ -610,8 +648,10 @@ async function loadExamSheet() {
     if ($('ceExpBtn')) $('ceExpBtn').classList.remove('hidden');
     if ($('ceImpBtn')) $('ceImpBtn').classList.remove('hidden');
     const comps = Array.isArray(data.exam_components) && data.exam_components.length ? data.exam_components : [{ key: 'obj', label: 'تحريري', max: data.exam_max }];
+    const showDet = data.eval_display === 'detailed_fields' && Array.isArray(data.eval_fields) && data.eval_fields.length > 0;
+    const detFields = showDet ? data.eval_fields : [];
     const maxTot = Number(data.eval_max) + Number(data.exam_max);
-    $('ceMeta').innerHTML = `${secMode?'<span class="badge info">🔒 وضع السري</span> • ':''}الطلاب: <b>${data.students.length}</b> • التقييم: <b>${data.eval_max}</b> • النظري: <b>${data.exam_max}</b> (${comps.map(c=>`${c.label}:${c.max}`).join(' + ')}) • النجاح: <b>${data.min_total_pct}%</b>`;
+    $('ceMeta').innerHTML = `${secMode?'<span class="badge info">🔒 وضع السري</span> • ':''}الطلاب: <b>${data.students.length}</b> • التقييم: <b>${data.eval_max}</b> (${esc(data.eval_period||'WF')}${showDet?' — عرض تفصيلي':' — إجمالي فقط'}) • النظري: <b>${data.exam_max}</b> (${comps.map(c=>`${c.label}:${c.max}`).join(' + ')}) • النجاح: <b>${data.min_total_pct}%</b>`;
 
     const rows = data.students.map((s, i) => {
       const isMan = s.system === 'منازل';
@@ -620,6 +660,12 @@ async function loadExamSheet() {
       const metaBadges = `${isMan?' <span class="badge warn">منازل</span>':''}${s.inclusion?' <span class="badge info">دمج</span>':''}${s.religion?` <span class="badge gray">${esc(s.religion)}</span>`:''}${s.second_language?` <span class="badge gray">${esc(s.second_language)}</span>`:''}`;
       const idCols = secMode ? `<td><b>${esc(s.secret || ('بدون سري #' + s.code))}</b></td>`
         : `<td style="color:var(--muted)">${esc(s.seat_no || s.code)}</td><td class="name">${esc(s.name)}${metaBadges}</td><td><b>${esc(s.class_name||'—')}</b></td>`;
+      const evCols = isMan
+        ? `<td colspan="${detFields.length + 1}"><span class="badge warn">منازل</span></td>`
+        : (detFields.map(f => {
+            const fv = (s.eval_breakdown || {})[f.name];
+            return `<td style="color:#0f766e;background:#f8fafc">${fv === undefined || fv === null || fv === '' ? '—' : esc(fv)}</td>`;
+          }).join('') + `<td><b>${ev===''?'—':ev}</b></td>`);
       let exCols;
       if (isMan) {
         exCols = `<td colspan="${comps.length + 1}"><input class="input ce-man" style="width:92px;text-align:center;font-weight:700;background:#fffbeb" data-i="${i}" data-sid="${s.id}" data-orig="${esc(s.exam_score||'')}" value="${esc(s.exam_score||'')}" placeholder="منازل 0-${maxTot}"></td>`;
@@ -630,11 +676,12 @@ async function loadExamSheet() {
         }).join('') + `<td class="ce-ex"><b>${esc(s.exam_score || '—')}</b></td>`;
       }
       const txt = secMode ? String(s.secret||'') : `${s.name} ${s.code} ${s.seat_no} ${s.class_name}`.toLowerCase();
-      return `<tr data-i="${i}" data-sid="${s.id}" data-man="${isMan?1:0}" data-st="${calc.code}" data-txt="${esc(txt)}"><td>${i+1}</td>${idCols}<td>${isMan?'<span class="badge warn">منازل</span>':`<b>${ev===''?'—':ev}</b>`}</td>${exCols}<td class="ce-tot"><b>${calc.tot}</b></td><td class="ce-st">${calc.badge}</td></tr>`;
+      return `<tr data-i="${i}" data-sid="${s.id}" data-man="${isMan?1:0}" data-st="${calc.code}" data-txt="${esc(txt)}"><td>${i+1}</td>${idCols}${evCols}${exCols}<td class="ce-tot"><b>${calc.tot}</b></td><td class="ce-st">${calc.badge}</td></tr>`;
     }).join('');
     const thId = secMode ? '<th>الرقم السري 🔒</th>' : '<th>الجلوس/الكود</th><th>اسم الطالب</th><th>الفصل</th>';
+    const thEv = detFields.map(f => `<th style="font-size:11.5px;background:#f0fdfa">${esc(f.name)}<div style="font-size:10px;color:var(--muted)">(${f.avg_max})</div></th>`).join('') + `<th>التقييم (${data.eval_max})</th>`;
     const thEx = comps.map(c => `<th>${esc(c.label)} (${c.max})</th>`).join('') + `<th>النظري (${data.exam_max})</th>`;
-    $('ceWrap').innerHTML = `<table id="ceTbl"><thead><tr><th>م</th>${thId}<th>التقييم (${data.eval_max})</th>${thEx}<th>المجموع (${maxTot})</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>`;
+    $('ceWrap').innerHTML = `<table id="ceTbl"><thead><tr><th>م</th>${thId}${thEv}${thEx}<th>المجموع (${maxTot})</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>`;
     refreshCeKpis();
   } catch (e) { notify(e.message, 'error'); }
 }
@@ -949,7 +996,7 @@ async function loadUsersAndAssigns() {
   ]);
   _users = us || []; _assigns = asg || [];
   const uMap = Object.fromEntries(_users.map(u => [u.id, u.full_name]));
-  $('usersBody').innerHTML = _users.map((u, i) => `<tr><td>${i+1}</td><td class="name">${esc(u.full_name)}</td><td>${esc(u.username)}</td><td><span class="badge ${u.role==='control'?'info':'gray'}">${u.role==='control'?'🎯 كنترول':'معلم'}</span></td><td>${esc(u.phone||'—')}</td><td><label class="sw"><input type="checkbox" ${u.is_active?'checked':''} onchange="toggleUser('${u.id}',this)"><span></span></label></td><td><button class="btn ghost sm" onclick="resetUserPw('${u.id}','${esc(u.full_name)}')">🔑</button> <button class="btn ghost sm" onclick="openAssignModal('${u.id}')">➕</button> <button class="btn err sm" onclick="delUser('${u.id}','${esc(u.full_name)}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="7">لا يوجد مستخدمون بعد — اضغط إضافة معلم</td></tr>';
+  $('usersBody').innerHTML = _users.map((u, i) => `<tr><td>${i+1}</td><td class="name">${esc(u.full_name)}</td><td>${esc(u.username)}</td><td><span class="badge ${u.role==='control'?'info':(u.role==='supervisor'?'warn':'gray')}">${u.role==='control'?'🎯 كنترول':(u.role==='supervisor'?'👁️ مشرف':'معلم')}</span></td><td>${esc(u.phone||'—')}</td><td><label class="sw"><input type="checkbox" ${u.is_active?'checked':''} onchange="toggleUser('${u.id}',this)"><span></span></label></td><td><button class="btn ghost sm" onclick="resetUserPw('${u.id}','${esc(u.full_name)}')">🔑</button> <button class="btn ghost sm" onclick="openAssignModal('${u.id}')">➕</button> <button class="btn err sm" onclick="delUser('${u.id}','${esc(u.full_name)}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="7">لا يوجد مستخدمون بعد — اضغط إضافة معلم</td></tr>';
   $('assignsBody').innerHTML = (asg || []).map((a, i) => `<tr><td>${i+1}</td><td class="name">${esc(uMap[a.teacher_id]||'—')}</td><td>${esc(a.subject)}</td><td>${esc(a.grade)}</td><td><b>${esc(a.class_name)}</b></td><td><button class="btn err sm" onclick="delAssign('${a.id}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="6">لا توجد إسنادات بعد</td></tr>';
 }
 async function toggleUser(id, el) { const { error } = await SB.from('grading_users').update({ is_active: el.checked }).eq('id', id); if (error) { el.checked = !el.checked; notify(error.message,'error'); } }
@@ -1032,25 +1079,56 @@ function openAddPeriodModal() {
       if (!code || !name) return notify('أدخل الكود والاسم','warning');
       const { error } = await SB.from('grading_periods').insert({ code, name, period_type: type, is_active: true, is_closed: false });
       if (error) return notify(error.message,'error');
-      const defs = type === 'final' ? [['مجموع التقييم الأسبوعي',150,1],['مجموع كشكول الحصة والواجب',150,2],['مجموع السلوك والمواظبة',100,3],['الاختبار الأول',15,4],['الاختبار الثاني',15,5]] : [['التقييم الأسبوعي',15,1],['كشكول الحصة والواجب',15,2],['السلوك والمواظبة',10,3]];
-      await SB.from('grading_period_fields').insert(defs.map(d => ({ period_code: code, field_name: d[0], max_value: d[1], sort_order: d[2], is_active: true })));
+      const wks = Math.max(1, Number(st.boot?.settings?.eval_weeks_divisor || 12));
+      const defs = type === 'final'
+        ? [['مجموع التقييم الأسبوعي', Math.round(15*wks*100)/100, 15, true, 1], ['مجموع كشكول الحصة والواجب', Math.round(15*wks*100)/100, 15, true, 2], ['مجموع السلوك والمواظبة', Math.round(10*wks*100)/100, 10, true, 3], ['الاختبار الأول', 15, 15, false, 4], ['الاختبار الثاني', 15, 15, false, 5]]
+        : [['التقييم الأسبوعي', 15, 15, false, 1], ['كشكول الحصة والواجب', 15, 15, false, 2], ['السلوك والمواظبة', 10, 10, false, 3]];
+      await SB.from('grading_period_fields').insert(defs.map(d => ({ period_code: code, field_name: d[0], max_value: d[1], avg_max: d[2], is_weekly_sum: d[3], sort_order: d[4], is_active: true })));
       c(); notify('تمت إضافة الفترة وحقولها ✓','success'); boot();
     }}
   ]);
 }
 
 async function openPeriodFields(code) {
+  const wks = Math.max(1, Number(st.boot?.settings?.eval_weeks_divisor || 12));
   const { data } = await SB.from('grading_period_fields').select('*').eq('period_code', code).order('sort_order');
-  const rowH = f => `<tr><td><input class="input pfn" value="${esc(f.field_name||'')}" placeholder="اسم العمود"></td><td><input class="input pfm" type="number" style="width:80px" value="${f.max_value||15}"></td><td><button class="btn err sm" onclick="this.closest('tr').remove()">🗑️</button></td></tr>`;
-  modal('⚙️ أعمدة التقييم للفترة: ' + code, `<table><thead><tr><th>اسم العمود (الحقل)</th><th>الدرجة العظمى</th><th>حذف</th></tr></thead><tbody id="pfB">${(data||[]).map(rowH).join('')}</tbody></table><button class="btn ghost sm" style="margin-top:10px" id="pfAdd">➕ إضافة عمود جديد</button>`, [
+  const rowH = f => `<tr>
+    <td><input class="input pfn" value="${esc(f.field_name||'')}" placeholder="اسم العمود" style="min-width:160px"></td>
+    <td><input class="input pfa" type="number" step="0.5" style="width:74px" value="${f.avg_max ?? f.max_value ?? 15}"></td>
+    <td><input class="input pfm" type="number" step="0.5" style="width:78px" value="${f.max_value ?? 15}"></td>
+    <td style="text-align:center"><input type="checkbox" class="pfw" ${f.is_weekly_sum?'checked':''}></td>
+    <td><input class="input pfd" type="number" step="0.5" style="width:70px" value="${f.sum_divisor ?? ''}" placeholder="${wks}"></td>
+    <td><button class="btn err sm" onclick="this.closest('tr').remove()">🗑️</button></td>
+  </tr>`;
+  modal('⚙️ أعمدة التقييم للفترة: ' + code,
+    `<p style="font-size:12px;color:var(--muted);margin-top:0"><b>عظمى المتوسط</b> (مثل 15/15/10) • <b>عظمى المجموع</b> (مثل 180/180/120 لـ ${wks} أسبوع) • اترك "قسمة خاصة" فارغة لاستخدام عدد الأسابيع العام (${wks}).</p>
+     <div style="overflow-x:auto"><table><thead><tr><th>اسم العمود</th><th>عظمى المتوسط</th><th>عظمى المجموع</th><th>يُقسَم؟</th><th>قسمة خاصة</th><th>حذف</th></tr></thead><tbody id="pfB">${(data||[]).map(rowH).join('')}</tbody></table></div>
+     <button class="btn ghost sm" style="margin-top:10px" id="pfAdd">➕ إضافة عمود جديد</button>`, [
     { text: '💾 حفظ الأعمدة', cls: 'ok', onClick: async (c) => {
-      const rows = [...document.querySelectorAll('#pfB tr')].map((tr, i) => ({ period_code: code, field_name: tr.querySelector('.pfn').value.trim(), max_value: Number(tr.querySelector('.pfm').value)||0, sort_order: i+1, is_active: true })).filter(x => x.field_name);
+      const rows = [...document.querySelectorAll('#pfB tr')].map((tr, i) => {
+        const avgM = Number(tr.querySelector('.pfa').value) || 0;
+        const isW = tr.querySelector('.pfw').checked;
+        const dRaw = tr.querySelector('.pfd').value.trim();
+        const divN = dRaw === '' ? null : (Number(dRaw) || null);
+        const maxM = Number(tr.querySelector('.pfm').value) || (isW ? avgM * (divN || wks) : avgM);
+        return { period_code: code, field_name: tr.querySelector('.pfn').value.trim(), avg_max: avgM, max_value: maxM, is_weekly_sum: isW, sum_divisor: divN, sort_order: i+1, is_active: true };
+      }).filter(x => x.field_name);
       await SB.from('grading_period_fields').delete().eq('period_code', code);
       if (rows.length) await SB.from('grading_period_fields').insert(rows);
       c(); notify('تم حفظ أعمدة الفترة ✓','success'); boot();
     }}
   ]);
-  $('pfAdd').onclick = () => $('pfB').insertAdjacentHTML('beforeend', rowH({}));
+  const body = $('pfB');
+  const recalcRow = tr => {
+    const pfd = tr.querySelector('.pfd').value.trim();
+    if (pfd !== '') return;
+    const avgM = Number(tr.querySelector('.pfa').value) || 0;
+    const isW = tr.querySelector('.pfw').checked;
+    tr.querySelector('.pfm').value = isW ? Math.round(avgM * wks * 100) / 100 : avgM;
+  };
+  body.addEventListener('input', e => { if (e.target.classList.contains('pfa')) recalcRow(e.target.closest('tr')); });
+  body.addEventListener('change', e => { if (e.target.classList.contains('pfw')) recalcRow(e.target.closest('tr')); });
+  $('pfAdd').onclick = () => body.insertAdjacentHTML('beforeend', rowH({ avg_max: 15, max_value: 15, is_weekly_sum: false }));
 }
 
 function openSubjectModal(sub) {
@@ -1177,9 +1255,12 @@ function exportExamSheetExcel() {
   if (!st.ce) return notify('حمّل كشف المادة أولاً', 'warning');
   const d = st.ce;
   const comps = Array.isArray(d.exam_components) && d.exam_components.length ? d.exam_components : [{ key: 'obj', label: 'تحريري', max: d.exam_max }];
-  const headers = ['كود الطالب', 'رقم الجلوس', 'الرقم السري', 'اسم الطالب', 'الفصل', 'النظام', 'الديانة', 'اللغة الثانية', `التقييم (${d.eval_max})`, ...comps.map(c => c.label), `النظري (${d.exam_max})`];
+  const showDet = d.eval_display === 'detailed_fields' && Array.isArray(d.eval_fields) && d.eval_fields.length > 0;
+  const detFields = showDet ? d.eval_fields : [];
+  const headers = ['كود الطالب', 'رقم الجلوس', 'الرقم السري', 'اسم الطالب', 'الفصل', 'النظام', 'الديانة', 'اللغة الثانية', ...detFields.map(f => `${f.name} (${f.avg_max})`), `التقييم (${d.eval_max})`, ...comps.map(c => c.label), `النظري (${d.exam_max})`];
   const rows = d.students.map(s => [
     s.code, s.seat_no, s.secret, s.name, s.class_name, s.system, s.religion || '', s.second_language || '',
+    ...detFields.map(f => s.system === 'منازل' ? 'منازل' : ((s.eval_breakdown || {})[f.name] ?? '')),
     s.system === 'منازل' ? 'منازل' : (s.eval_score ?? ''),
     ...comps.map(c => s.system === 'منازل' ? '' : ((s.components || {})[c.key] ?? '')),
     s.exam_score || ''
