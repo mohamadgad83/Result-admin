@@ -99,10 +99,10 @@ td.name{text-align:right;font-weight:700}
       <div class="brand">🎯 <span id="topTitle">الكنترول المدرسي</span> <span class="badge info" id="roleBadge">مدير</span></div>
       <div class="spacer"></div>
       <button class="btn ghost sm" onclick="openQuickStudentModal()">🔍 بحث طالب</button>
-      <button class="btn ghost sm" onclick="openExamLogisticsModal()">🪪 اللجان وكارنيهات الجلوس</button>
-      <a href="admin-committees.html" class="btn ghost sm admin-only">🏛️ منظومة اللجان v7.1</a>
+      <button class="btn ghost sm" onclick="openExamLogisticsModal()">🪪 بطاقات الجلوس والمحاضر</button>
+      <a href="admin-committees.html" class="btn ghost sm admin-only">🏛️ تقسيم اللجان</a>
       <a href="admin-print-system.html" class="btn ghost sm admin-only">🖨️ الطباعة والسلوك</a>
-      <a href="admin-school-ops.html" class="btn ghost sm admin-only">🏫 شئون المدرسة والتابلت</a>
+      <a href="admin-school-ops.html" class="btn ghost sm admin-only">🏫 شئون المدرسة</a>
       <button class="btn ghost sm" onclick="openWhatsAppCenterModal()">💬 واتساب أولياء الأمور</button>
       <a href="admin-dashboard.html" class="btn ghost sm admin-only">📊 لوحة الطلاب</a>
       <a href="teacher-portal.html" class="btn ghost sm">📘 بوابة المعلم</a>
@@ -131,8 +131,9 @@ td.name{text-align:right;font-weight:700}
           </div>
           <div class="row">
             <button class="btn ghost sm admin-only" onclick="openGenNumbersModal()">🔢 توليد الجلوس والسري</button>
-            <button class="btn ghost sm" onclick="exportStudentsMetaExcel()">📤 شيت الجلوس والسري</button>
-            <button class="btn ghost sm" onclick="openImportStudentsMetaModal()">📥 استيراد الجلوس والسري</button>
+            <button class="btn ghost sm" onclick="exportStudentsMetaExcel()">📤 شيت الطلاب والفصول والجلوس</button>
+            <button class="btn ghost sm" onclick="openImportStudentsMetaModal()">📥 استيراد شيت الطلاب والجلوس</button>
+            <button class="btn sm ghost" onclick="openBulkAssignClassModal()">📋 لصق فصول/ديانة سريع</button>
             <button class="btn ghost sm hidden" id="ceExpBtn" onclick="exportExamSheetExcel()">📤 تصدير كشف المادة</button>
             <button class="btn ghost sm hidden" id="ceImpBtn" onclick="openImportExamSheetModal()">📥 استيراد كشف المادة</button>
             <button class="btn ok sm hidden" id="ceSaveBtn" onclick="saveExamSheet()">💾 حفظ درجات الاختبار</button>
@@ -409,14 +410,11 @@ td.name{text-align:right;font-weight:700}
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
           <div>
-            <h3 style="margin:0;color:var(--pri)">📊 مركز الاستيراد والتصدير الشامل (Excel .xlsx)</h3>
-            <div style="font-size:12.5px;color:var(--muted)">صدّر أو استورد شيتات الطلاب (الفصل، الديانة، اللغة الثانية، نظام الدراسة، الجلوس، السري) ودرجات التقييمات (70) بأمان تام وبدون حذف أي طالب</div>
+            <h3 style="margin:0;color:var(--pri)">📊 ترحيل واستيراد درجات التقييمات (Excel .xlsx)</h3>
+            <div style="font-size:12.5px;color:var(--muted)">صدّر أو استورد درجات التقييمات لمادة محددة أو لجميع المواد دفعة واحدة في ملف متعدد الأوراق</div>
           </div>
           <div class="row">
-            <button class="btn ghost sm" onclick="exportStudentsMetaExcel()">📤 تصدير شيت الطلاب والجلوس والسري</button>
-            <button class="btn warn sm" onclick="openImportStudentsMetaModal()">📥 استيراد شيت الطلاب والجلوس والسري</button>
-            <button class="btn ghost sm" onclick="openEvalExcelModal()">📊 تصدير / استيراد التقييمات (70)</button>
-            <button class="btn sm ghost" onclick="openBulkAssignClassModal()">📋 لصق سريع من Excel</button>
+            <button class="btn ok sm" onclick="openEvalExcelModal()">📊 تصدير / استيراد التقييمات (مادة أو كل المواد)</button>
           </div>
         </div>
       </div>
@@ -1041,15 +1039,17 @@ async function saveSecondRound() {
 
 // ===== 4. المعلمون وأعضاء الكنترول والإسنادات =====
 let _users = [], _assigns = [];
+const FILTER_LABELS = { 'lang:فرنسي': '🇫🇷 فرنسي', 'lang:ألماني': '🇩🇪 ألماني', 'lang:إيطالي': '🇮🇹 إيطالي', 'lang:إسباني': '🇪🇸 إسباني', 'rel:مسلم': '☪️ مسلم', 'rel:مسيحي': '✝️ مسيحي' };
+const filterLbl = f => FILTER_LABELS[f] || f || '';
 async function loadUsersAndAssigns() {
   const [{ data: us }, { data: asg }] = await Promise.all([
     SB.from('grading_users').select('id,username,full_name,role,phone,is_active').order('full_name'),
-    SB.from('grading_assignments').select('id,teacher_id,subject,grade,class_name,is_active').eq('is_active', true).order('grade').order('class_name')
+    SB.from('grading_assignments').select('id,teacher_id,subject,grade,class_name,student_filter,is_active').eq('is_active', true).order('grade').order('class_name')
   ]);
   _users = us || []; _assigns = asg || [];
   const uMap = Object.fromEntries(_users.map(u => [u.id, u.full_name]));
   $('usersBody').innerHTML = _users.map((u, i) => `<tr><td>${i+1}</td><td class="name">${esc(u.full_name)}</td><td>${esc(u.username)}</td><td><span class="badge ${u.role==='control'?'info':(u.role==='supervisor'?'warn':'gray')}">${u.role==='control'?'🎯 كنترول':(u.role==='supervisor'?'👁️ مشرف':'معلم')}</span></td><td>${esc(u.phone||'—')}</td><td><label class="sw"><input type="checkbox" ${u.is_active?'checked':''} onchange="toggleUser('${u.id}',this)"><span></span></label></td><td><button class="btn ghost sm" onclick="resetUserPw('${u.id}','${esc(u.full_name)}')">🔑</button> <button class="btn ghost sm" onclick="openAssignModal('${u.id}')">➕</button> <button class="btn err sm" onclick="delUser('${u.id}','${esc(u.full_name)}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="7">لا يوجد مستخدمون بعد — اضغط إضافة معلم</td></tr>';
-  $('assignsBody').innerHTML = (asg || []).map((a, i) => `<tr><td>${i+1}</td><td class="name">${esc(uMap[a.teacher_id]||'—')}</td><td>${esc(a.subject)}</td><td>${esc(a.grade)}</td><td><b>${esc(a.class_name)}</b></td><td><button class="btn err sm" onclick="delAssign('${a.id}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="6">لا توجد إسنادات بعد</td></tr>';
+  $('assignsBody').innerHTML = (asg || []).map((a, i) => `<tr><td>${i+1}</td><td class="name">${esc(uMap[a.teacher_id]||'—')}</td><td>${esc(a.subject)}${a.student_filter ? ` <span class="badge info">${esc(filterLbl(a.student_filter))}</span>` : ''}</td><td>${esc(a.grade)}</td><td><b>${esc(a.class_name)}</b></td><td><button class="btn err sm" onclick="delAssign('${a.id}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="6">لا توجد إسنادات بعد</td></tr>';
 }
 async function toggleUser(id, el) { const { error } = await SB.from('grading_users').update({ is_active: el.checked }).eq('id', id); if (error) { el.checked = !el.checked; notify(error.message,'error'); } }
 async function delUser(id, nm) { if (!confirm('حذف ' + nm + '؟')) return; await SB.from('grading_users').delete().eq('id', id); notify('تم الحذف ✓','success'); loadUsersAndAssigns(); }
@@ -1082,13 +1082,14 @@ function openAssignModal(preId) {
     const cls = (st.boot.classes_by_grade || {})[g] || [];
     return cls.length ? cls.map(c => `<button type="button" class="btn ghost sm as-chip" data-c="${esc(c)}" style="padding:4px 9px">${esc(c)}</button>`).join(' ') : '<span style="font-size:12px;color:var(--muted)">لا توجد فصول مسجلة لهذا الصف</span>';
   };
-  modal('📚 إسناد مادة لمعلم', `<div class="field"><label>المعلم</label><select class="select" id="asT">${_users.map(u=>`<option value="${u.id}" ${u.id===preId?'selected':''}>${esc(u.full_name)} (${esc(u.username)})</option>`).join('')}</select></div><div class="field"><label>المادة</label><input class="input" id="asS" list="subDl"><datalist id="subDl">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="field"><label>الصف</label><select class="select" id="asG">${gs.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div><div class="field"><label>اضغط لاختيار الفصول المسجلة بالمدرسة (أو اكتبها بالأسفل)</label><div id="asChips" class="row" style="gap:6px;margin-bottom:6px">${renderChips(initG)}</div><input class="input" id="asC" dir="ltr" placeholder="1/1, 2/1, 3/1"></div>`, [
+  modal('📚 إسناد مادة لمعلم', `<div class="field"><label>المعلم</label><select class="select" id="asT">${_users.map(u=>`<option value="${u.id}" ${u.id===preId?'selected':''}>${esc(u.full_name)} (${esc(u.username)})</option>`).join('')}</select></div><div class="field"><label>المادة</label><input class="input" id="asS" list="subDl"><datalist id="subDl">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="field"><label>تخصيص الطلاب (اختياري — للغة الثانية والديانة)</label><select class="select" id="asF"><option value="">كل طلاب الفصل (افتراضي)</option><option value="lang:فرنسي">🇫🇷 اللغة الثانية: فرنسي فقط</option><option value="lang:ألماني">🇩🇪 اللغة الثانية: ألماني فقط</option><option value="lang:إيطالي">🇮🇹 اللغة الثانية: إيطالي فقط</option><option value="lang:إسباني">🇪🇸 اللغة الثانية: إسباني فقط</option><option value="rel:مسلم">☪️ الديانة: مسلم فقط</option><option value="rel:مسيحي">✝️ الديانة: مسيحي فقط</option></select></div><div class="field"><label>الصف</label><select class="select" id="asG">${gs.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div><div class="field"><label>اضغط لاختيار الفصول المسجلة بالمدرسة (أو اكتبها بالأسفل)</label><div id="asChips" class="row" style="gap:6px;margin-bottom:6px">${renderChips(initG)}</div><input class="input" id="asC" dir="ltr" placeholder="1/1, 2/1, 3/1"></div>`, [
     { text: '💾 إسناد', cls: 'ok', onClick: async (c, b) => {
       const cls = $('asC').value.split(/[,،\n]+/).map(x=>x.trim()).filter(Boolean);
+      const flt = $('asF').value || '';
       if (!$('asT').value || !$('asS').value.trim() || !cls.length) return notify('أكمل البيانات','warning');
       b.disabled = true;
-      const rows = cls.map(cl => ({ teacher_id: $('asT').value, subject: $('asS').value.trim(), grade: $('asG').value, class_name: cl, is_active: true }));
-      const { error } = await SB.from('grading_assignments').upsert(rows, { onConflict: 'teacher_id,subject,grade,class_name' });
+      const rows = cls.map(cl => ({ teacher_id: $('asT').value, subject: $('asS').value.trim(), grade: $('asG').value, class_name: cl, student_filter: flt, is_active: true }));
+      const { error } = await SB.from('grading_assignments').upsert(rows, { onConflict: 'teacher_id,subject,grade,class_name,student_filter' });
       b.disabled = false; if (error) return notify(error.message,'error');
       c(); notify(`تم إسناد ${cls.length} فصل ✓`,'success'); loadUsersAndAssigns();
     }}
@@ -1444,36 +1445,79 @@ function openEvalExcelModal() {
     `<div class="grid2" style="gap:8px">
        <div class="field"><label>الفترة</label><select class="select" id="evP">${ps.map(p => `<option value="${esc(p.code)}">${esc(p.name)} (${esc(p.code)})</option>`).join('')}</select></div>
        <div class="field"><label>الصف</label><select class="select" id="evG">${gs.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div>
-       <div class="field"><label>المادة</label><select class="select" id="evS">${subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select></div>
+       <div class="field"><label>المادة</label><select class="select" id="evS"><option value="__ALL__">🌟 جميع المواد (ملف متعدد الأوراق دفعة واحدة)</option>${subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select></div>
        <div class="field"><label>الفصل (اختياري — اتركه فارغاً للكل)</label><input class="input" id="evC" placeholder="مثال: 1/1"></div>
      </div>
-     <div class="field" style="margin-top:8px"><label>لاستيراد درجات التقييمات: اختر ملف Excel (.xlsx / .csv)</label><input type="file" id="evFile" accept=".xlsx,.xls,.csv" class="input"></div>`, [
+     <div class="field" style="margin-top:8px"><label>لاستيراد درجات التقييمات: اختر ملف Excel (.xlsx / .csv) — يدعم ملف المادة الواحدة أو ملف جميع المواد متعدد الأوراق</label><input type="file" id="evFile" accept=".xlsx,.xls,.csv" class="input"></div>`, [
     { text: '📤 تصدير Excel', cls: 'ghost', onClick: async (c, b) => {
       b.disabled = true;
       try {
-        const { data, error } = await SB.rpc('control_get_eval_export', { p_token: st.ctrlToken, p_period: $('evP').value, p_grade: $('evG').value, p_class: $('evC').value.trim(), p_subject: $('evS').value });
-        if (error) throw error;
-        const flds = data.fields || [];
-        const headers = ['كود الطالب', 'رقم الجلوس', 'اسم الطالب', 'الفصل', ...flds.map(f => f.name)];
-        const rows = (data.students || []).map(s => [s.student_code, s.seat_no, s.full_name, s.class_name, ...flds.map(f => (s.grades || {})[f.name] ?? '')]);
-        Excel.download([headers, ...rows], `تقييمات_${$('evS').value}_${$('evP').value}.xlsx`, 'التقييمات');
-        notify(`تم تصدير ${rows.length} طالب إلى Excel ✓`, 'success');
+        const subVal = $('evS').value, perVal = $('evP').value, grdVal = $('evG').value, clsVal = $('evC').value.trim();
+        if (subVal === '__ALL__') {
+          const { data, error } = await SB.rpc('control_get_eval_export_all', { p_token: st.ctrlToken, p_period: perVal, p_grade: grdVal, p_class: clsVal });
+          if (error) throw error;
+          const flds = data.fields || [], allSubs = data.subjects || [], studs = data.students || [];
+          if (!allSubs.length) throw new Error('لا توجد مواد مسجلة لهذا الصف');
+          const wb = XLSX.utils.book_new();
+          const usedNames = new Set();
+          allSubs.forEach(sn => {
+            const headers = ['كود الطالب', 'رقم الجلوس', 'اسم الطالب', 'الفصل', ...flds.map(f => f.name)];
+            const rows = studs.map(s => {
+              const sg = (s.by_subject || {})[sn] || {};
+              return [s.student_code, s.seat_no, s.full_name, s.class_name, ...flds.map(f => sg[f.name] ?? '')];
+            });
+            let shName = sn.replace(/[\\/?*[\]:]/g, '').slice(0, 31) || 'مادة';
+            while (usedNames.has(shName)) shName = shName.slice(0, 28) + '_' + (usedNames.size + 1);
+            usedNames.add(shName);
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...rows]), shName);
+          });
+          XLSX.writeFile(wb, `تقييمات_كل_المواد_${grdVal}_${perVal}.xlsx`);
+          notify(`تم تصدير ${allSubs.length} مادة (${studs.length} طالب) في ملف واحد ✓`, 'success');
+        } else {
+          const { data, error } = await SB.rpc('control_get_eval_export', { p_token: st.ctrlToken, p_period: perVal, p_grade: grdVal, p_class: clsVal, p_subject: subVal });
+          if (error) throw error;
+          const flds = data.fields || [];
+          const headers = ['كود الطالب', 'رقم الجلوس', 'اسم الطالب', 'الفصل', ...flds.map(f => f.name)];
+          const rows = (data.students || []).map(s => [s.student_code, s.seat_no, s.full_name, s.class_name, ...flds.map(f => (s.grades || {})[f.name] ?? '')]);
+          Excel.download([headers, ...rows], `تقييمات_${subVal}_${perVal}.xlsx`, 'التقييمات');
+          notify(`تم تصدير ${rows.length} طالب إلى Excel ✓`, 'success');
+        }
       } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
     }},
     { text: '📥 استيراد وحفظ', cls: 'ok', onClick: async (c, b) => {
       const f = $('evFile').files[0]; if (!f) return notify('اختر ملف Excel أولاً', 'warning');
       b.disabled = true;
       try {
-        const raw = await Excel.read(f);
         const skipCols = new Set(['كود الطالب','الكود','student_code','رقم الجلوس','الجلوس','seat_no','اسم الطالب','الاسم','الفصل','الصف']);
-        const payload = raw.map(r => {
+        const toPayload = raw => raw.map(r => {
           const grades = {};
           Object.keys(r).forEach(k => { if (!skipCols.has(k.trim())) grades[k.trim()] = normG(r[k]); });
           return { student_code: pickCol(r, ['كود الطالب','الكود','student_code']), seat_no: pickCol(r, ['رقم الجلوس','الجلوس','seat_no']), grades };
         }).filter(x => x.student_code || x.seat_no);
-        const { data, error } = await SB.rpc('control_bulk_import_eval_grades', { p_token: st.ctrlToken, p_period: $('evP').value, p_subject: $('evS').value, p_rows: payload });
-        if (error) throw error;
-        c(); notify(`تم استيراد وحفظ ${data.saved} درجة تقييم بنجاح ✓`, 'success');
+
+        if ($('evS').value === '__ALL__') {
+          const buf = await f.arrayBuffer();
+          const wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: true });
+          let totalSaved = 0, shDone = 0;
+          for (const shName of wb.SheetNames) {
+            const matchSub = subs.find(s => s.replace(/[\\/?*[\]:]/g, '').slice(0, 31) === shName || s === shName);
+            if (!matchSub) continue;
+            const raw = XLSX.utils.sheet_to_json(wb.Sheets[shName], { raw: false, defval: '' });
+            const payload = toPayload(raw);
+            if (!payload.length) continue;
+            const { data, error } = await SB.rpc('control_bulk_import_eval_grades', { p_token: st.ctrlToken, p_period: $('evP').value, p_subject: matchSub, p_rows: payload });
+            if (error) throw error;
+            totalSaved += (data.saved || 0); shDone++;
+          }
+          if (!shDone) throw new Error('لم تطابق أسماء الأوراق في الملف أي مادة مسجلة');
+          c(); notify(`تم استيراد ${totalSaved} درجة عبر ${shDone} مادة بنجاح ✓`, 'success');
+        } else {
+          const raw = await Excel.read(f);
+          const payload = toPayload(raw);
+          const { data, error } = await SB.rpc('control_bulk_import_eval_grades', { p_token: st.ctrlToken, p_period: $('evP').value, p_subject: $('evS').value, p_rows: payload });
+          if (error) throw error;
+          c(); notify(`تم استيراد وحفظ ${data.saved} درجة تقييم بنجاح ✓`, 'success');
+        }
       } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
     }},
     { text: 'إغلاق', cls: 'ghost' }
@@ -1767,14 +1811,14 @@ function renderTeacherProgress() {
   $('tpBody').innerHTML = list.map((r, i) => {
     const cls = r.pct >= 100 ? 'ok' : (r.pct > 0 ? 'warn' : 'err');
     const upd = r.last_update ? new Date(r.last_update).toLocaleDateString('ar-EG') : '—';
-    return `<tr><td>${i+1}</td><td class="name">${esc(r.teacher_name)}</td><td>${esc(r.subject)}</td><td>${esc(r.grade)}</td><td><b>${esc(r.class_name)}</b></td><td>${r.graded_students} / ${r.total_students}</td><td><span class="badge ${cls}">${r.pct}%</span></td><td style="font-size:12px;color:var(--muted)">${upd}</td></tr>`;
+    return `<tr><td>${i+1}</td><td class="name">${esc(r.teacher_name)}</td><td>${esc(r.subject)}${r.student_filter ? ` <span class="badge info">${esc(filterLbl(r.student_filter))}</span>` : ''}</td><td>${esc(r.grade)}</td><td><b>${esc(r.class_name)}</b></td><td>${r.graded_students} / ${r.total_students}</td><td><span class="badge ${cls}">${r.pct}%</span></td><td style="font-size:12px;color:var(--muted)">${upd}</td></tr>`;
   }).join('') || '<tr><td colspan="8">لا توجد إسنادات مطابقة</td></tr>';
 }
 
 function exportTeacherProgressExcel() {
   if (!_tpRows.length) return notify('لا توجد بيانات للتصدير', 'warning');
-  const hdr = ['المعلم', 'اسم المستخدم', 'المادة', 'الصف', 'الفصل', 'المرصود', 'إجمالي الطلاب', 'نسبة الإنجاز %', 'آخر تحديث'];
-  const rows = _tpRows.map(r => [r.teacher_name, r.username, r.subject, r.grade, r.class_name, r.graded_students, r.total_students, r.pct + '%', r.last_update ? new Date(r.last_update).toLocaleString('ar-EG') : 'لم يبدأ']);
+  const hdr = ['المعلم', 'اسم المستخدم', 'المادة', 'التخصص', 'الصف', 'الفصل', 'المرصود', 'إجمالي الطلاب', 'نسبة الإنجاز %', 'آخر تحديث'];
+  const rows = _tpRows.map(r => [r.teacher_name, r.username, r.subject, filterLbl(r.student_filter||''), r.grade, r.class_name, r.graded_students, r.total_students, r.pct + '%', r.last_update ? new Date(r.last_update).toLocaleString('ar-EG') : 'لم يبدأ']);
   Excel.download([hdr, ...rows], `متابعة_إنجاز_المعلمين_${$('tpPeriod')?.value || 'WF'}.xlsx`, 'إنجاز_المعلمين');
   notify('تم تصدير تقرير إنجاز المعلمين ✓', 'success');
 }

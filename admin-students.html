@@ -84,6 +84,7 @@ tr.selected{background:#e7f5ea}
     <button class="btn btn-lock" onclick="bulkLock()">🔒 قفل</button>
     <button class="btn btn-export" onclick="exportSelected()">📥 تصدير Excel</button>
     <button class="btn btn-print" onclick="bulkPrintPDF()">🖨️ طباعة PDF</button>
+    <button class="btn" style="background:#dc2626;color:#fff" onclick="bulkDelete()">🗑️ حذف المحدد</button>
   </div>
 
   <div class="table-wrap">
@@ -201,6 +202,7 @@ function render() {
         <a href="admin-student-detail.html?id=${s.id}" class="act" title="عرض">👁️</a>
         <a href="#" class="act" onclick="toggleLock('${s.id}');return false;" title="${locked ? 'فتح' : 'قفل'}">${locked ? '🔓' : '🔒'}</a>
         <a href="student-pdf.html?print=${s.id}" target="_blank" class="act" title="PDF">📄</a>
+        <a href="#" class="act" onclick="deleteOne('${s.id}','${esc(s.full_name)}');return false;" title="حذف الطالب نهائياً" style="color:#dc2626">🗑️</a>
       </td>
     </tr>`;
   }).join('');
@@ -255,6 +257,26 @@ async function bulkUpdate(lock) {
   if (error) return Toast.show('خطأ: ' + error.message, 'error');
   await logAction(`${action} جماعي`, `${action} ${ids.length} طالب`);
   Toast.show(`✅ تم ${action} ${ids.length} طالب`);
+  selected.clear(); updateSel();
+  loadStudents();
+}
+
+async function deleteOne(id, name) {
+  if (!confirm(`⚠️ حذف الطالب «${name}» نهائياً؟\nسيتم حذف بياناته ودرجاته واستمارته ولا يمكن التراجع.`)) return;
+  const { error } = await SB.rpc('admin_delete_students', { p_ids: [id] });
+  if (error) return Toast.show('خطأ: ' + error.message, 'error');
+  selected.delete(id); updateSel();
+  Toast.show('✅ تم حذف الطالب نهائياً');
+  loadStudents();
+}
+
+async function bulkDelete() {
+  if (selected.size === 0) return Toast.show('اختر طالباً على الأقل للحذف', 'warn');
+  const ids = Array.from(selected);
+  if (!confirm(`⚠️ تحذير: سيتم حذف ${ids.length} طالب نهائياً مع كافة درجاتهم واستماراتهم!\nهل أنت متأكد؟`)) return;
+  const { error } = await SB.rpc('admin_delete_students', { p_ids: ids });
+  if (error) return Toast.show('خطأ: ' + error.message, 'error');
+  Toast.show(`✅ تم حذف ${ids.length} طالب نهائياً`);
   selected.clear(); updateSel();
   loadStudents();
 }

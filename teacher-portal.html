@@ -219,6 +219,8 @@ const $ = id => document.getElementById(id);
 const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
 const st = { token: null, user: null, settings: {}, periods: [], assigns: [], period: null, cur: null, data: null, base: {}, dispBase: {}, dirty: {}, undo: null, saving: false, entryMode: 'avg' };
 const K = (sid, f) => sid + '\u0001' + f;
+const FILTER_LABELS = { 'lang:فرنسي': 'فرنسي', 'lang:ألماني': 'ألماني', 'lang:إيطالي': 'إيطالي', 'lang:إسباني': 'إسباني', 'rel:مسلم': 'مسلم', 'rel:مسيحي': 'مسيحي' };
+const filterLbl = f => FILTER_LABELS[f] || f || '';
 
 function normG(v) {
   let s = String(v ?? '').trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0)).replace(/[٫,]/g, '.');
@@ -313,7 +315,7 @@ function renderHome() {
     const lbl = pr.subject_locked ? 'مقفول 🔒' : (pct === 100 && tot ? 'مكتمل ✓' : (pr.filled > 0 ? 'قيد الرصد' : 'لم يبدأ'));
     return `<div class="cls-card" data-i="${i}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-        <div><div style="font-size:17px;font-weight:800">${esc(a.subject)}</div><div style="font-size:13px;color:var(--muted)">الصف ${esc(a.grade)} • فصل ${esc(a.class_name)}</div></div>
+        <div><div style="font-size:17px;font-weight:800">${esc(a.subject)}${a.student_filter ? ` <span class="badge gray">${esc(filterLbl(a.student_filter))}</span>` : ''}</div><div style="font-size:13px;color:var(--muted)">الصف ${esc(a.grade)} • فصل ${esc(a.class_name)}</div></div>
         <span class="badge ${cls}">${lbl}</span>
       </div>
       <div style="margin-top:12px;font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between"><span>👨‍🎓 ${a.students} طالب</span><b>${pct}% (${pr.filled}/${tot})</b></div>
@@ -325,7 +327,7 @@ function renderHome() {
 $('periodChips').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { st.period = b.dataset.p; renderHome(); } };
 $('classCards').onclick = e => { const c = e.target.closest('[data-i]'); if (c && st.period) openSheet(st.assigns[+c.dataset.i]); };
 
-function draftKey() { return `t_draft|${st.user.username}|${st.period}|${st.cur.subject}|${st.cur.grade}|${st.cur.class_name}`; }
+function draftKey() { return `t_draft|${st.user.username}|${st.period}|${st.cur.subject}|${st.cur.grade}|${st.cur.class_name}|${st.cur.student_filter||''}`; }
 
 async function openSheet(a) {
   st.cur = a; st.dirty = {}; st.undo = null;
@@ -427,7 +429,7 @@ function setEntryMode(mode) {
 async function reloadSheet() {
   try {
     const { data, error } = await SB.rpc('teacher_load_class', {
-      p_token: st.token, p_period: st.period, p_subject: st.cur.subject, p_grade: st.cur.grade, p_class: st.cur.class_name
+      p_token: st.token, p_period: st.period, p_subject: st.cur.subject, p_grade: st.cur.grade, p_class: st.cur.class_name, p_filter: st.cur.student_filter || ''
     });
     if (error) throw error;
     st.data = data; st.base = {}; st.dispBase = {}; st.dirty = {};
@@ -443,7 +445,7 @@ async function reloadSheet() {
       const rg = (s.raw_grades || {})[f.name] || { avg: s.grades[f.name] || '', raw: s.grades[f.name] || '', mode: 'avg' };
       st.base[K(s.id, f.name)] = normG(rg.avg || '');
     }));
-    $('sheetTitle').textContent = `${st.cur.subject} — فصل ${st.cur.class_name} (${st.cur.grade})`;
+    $('sheetTitle').textContent = `${st.cur.subject}${st.cur.student_filter ? ' (' + filterLbl(st.cur.student_filter) + ')' : ''} — فصل ${st.cur.class_name} (${st.cur.grade})`;
     $('sheetSub').textContent = `الفترة: ${data.period.name} • عدد الطلاب: ${data.students.length}`;
     $('lockAlert').textContent = data.period.subject_locked ? '🔒 تم قفل رصد هذه المادة من قِبل الإدارة — العرض فقط' : '🔒 الرصد مغلق لهذه الفترة — العرض فقط';
     $('lockAlert').classList.toggle('hidden', !data.period.closed);
@@ -698,7 +700,7 @@ async function saveAll(forceKeys) {
   st.saving = true; refreshStats();
   try {
     const { data, error } = await SB.rpc('teacher_save_grades', {
-      p_token: st.token, p_period: st.period, p_subject: st.cur.subject, p_grade: st.cur.grade, p_class: st.cur.class_name, p_changes: changes
+      p_token: st.token, p_period: st.period, p_subject: st.cur.subject, p_grade: st.cur.grade, p_class: st.cur.class_name, p_changes: changes, p_filter: st.cur.student_filter || ''
     });
     if (error) throw error;
     const fMap = Object.fromEntries((st.data.fields || []).map(f => [f.name, f]));
