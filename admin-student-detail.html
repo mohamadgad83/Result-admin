@@ -174,10 +174,12 @@
     <!-- ===== Quick Actions ===== -->
     <div class="quick-bar" id="quickBar">
       <span class="title">⚡ إجراءات سريعة:</span>
+      <button class="btn btn-sm btn-green" onclick="openEditStudentModal()">✏️ تعديل البيانات</button>
       <button class="btn btn-sm btn-yellow" id="btnToggleLock" onclick="toggleLock()">—</button>
       <a class="btn btn-sm btn-blue" id="btnPDF" href="#" target="_blank">📄 PDF</a>
       <button class="btn btn-sm btn-purple" onclick="window.print()">🖨️ طباعة</button>
       <button class="btn btn-sm btn-gray" onclick="copyStudentInfo()">📋 نسخ البيانات</button>
+      <button class="btn btn-sm btn-red" onclick="deleteThisStudent()">🗑️ حذف الطالب</button>
     </div>
 
     <!-- ===== Alert: Login Method ===== -->
@@ -216,6 +218,18 @@
 
   </div>
 </div>
+</div>
+
+<!-- ===== Edit Student Modal ===== -->
+<div class="modal" id="editStudentModal">
+  <div class="modal-content" style="max-width:720px;max-height:88vh;overflow:auto;">
+    <h3>✏️ تعديل بيانات الطالب</h3>
+    <div id="editStudentForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:12px 0;"></div>
+    <div class="modal-actions">
+      <button class="btn-confirm" id="saveEditBtn" onclick="saveStudentEdits()" style="background:#0f766e">💾 حفظ التعديلات</button>
+      <button class="btn-cancel" onclick="closeEditStudentModal()">إلغاء</button>
+    </div>
+  </div>
 </div>
 
 <!-- ===== Confirm Modal ===== -->
@@ -315,6 +329,11 @@ function render() {
     <div class="row"><span class="lbl">الكود</span><span class="val" dir="ltr">${esc(s.student_code || '—')}</span></div>
     <div class="row"><span class="lbl">الرقم القومي</span><span class="val" dir="ltr">${esc(masked)}</span></div>
     <div class="row"><span class="lbl">الصف</span><span class="val">${esc(s.grade || '—')}</span></div>
+    <div class="row"><span class="lbl">الفصل</span><span class="val">${esc(s.class_name || '—')}</span></div>
+    <div class="row"><span class="lbl">نظام الدراسة</span><span class="val">${esc(s.study_system || 'نظامي')}</span></div>
+    <div class="row"><span class="lbl">الديانة</span><span class="val">${esc(s.religion || '—')}</span></div>
+    <div class="row"><span class="lbl">اللغة الثانية</span><span class="val">${esc(s.second_language || '—')}</span></div>
+    <div class="row"><span class="lbl">رقم الجلوس / اللجنة</span><span class="val">${s.seat_no ? ('جلوس ' + esc(s.seat_no) + (s.committee_no ? ' • لجنة ' + esc(s.committee_no) : '')) : '—'}</span></div>
     <div class="row"><span class="lbl">حالة القيد</span><span class="val">${esc(s.enrollment_status || '—')}</span></div>
     <div class="row"><span class="lbl">النوع</span><span class="val">${esc(s.gender || '—')}</span></div>
     <div class="row"><span class="lbl">تاريخ الميلاد</span><span class="val">${s.date_of_birth ? new Date(s.date_of_birth).toLocaleDateString('ar-EG', {year:'numeric',month:'long',day:'numeric'}) : '—'}</span></div>
@@ -753,6 +772,98 @@ async function reloadStudent() {
   editRequests = er || [];
 
   render();
+}
+
+function openEditStudentModal() {
+  const s = student;
+  const inp = (id, lbl, val, type = 'text', dir = 'rtl') =>
+    `<div><label style="display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:3px">${esc(lbl)}</label><input id="ed_${id}" type="${type}" dir="${dir}" value="${esc(val ?? '')}" style="width:100%;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:13.5px"></div>`;
+  const sel = (id, lbl, val, opts) =>
+    `<div><label style="display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:3px">${esc(lbl)}</label><select id="ed_${id}" style="width:100%;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:13.5px;background:#fff">${opts.map(o => `<option value="${esc(o)}" ${(val||'')===o?'selected':''}>${esc(o||'—')}</option>`).join('')}</select></div>`;
+
+  let html = [
+    inp('full_name', 'الاسم الكامل', s.full_name),
+    inp('student_code', 'كود الطالب', s.student_code, 'text', 'ltr'),
+    inp('national_id', 'الرقم القومي', s.national_id, 'text', 'ltr'),
+    inp('grade', 'الصف', s.grade),
+    inp('class_name', 'الفصل', s.class_name, 'text', 'ltr'),
+    sel('study_system', 'نظام الدراسة', s.study_system || 'نظامي', ['نظامي', 'خدمات', 'منازل']),
+    sel('religion', 'الديانة', s.religion || '', ['', 'مسلم', 'مسيحي']),
+    sel('second_language', 'اللغة الثانية', s.second_language || '', ['', 'فرنسي', 'ألماني', 'إيطالي', 'إسباني']),
+    inp('seat_no', 'رقم الجلوس', s.seat_no, 'text', 'ltr'),
+    inp('committee_no', 'رقم اللجنة', s.committee_no, 'text', 'ltr'),
+    inp('enrollment_status', 'حالة القيد', s.enrollment_status),
+    sel('gender', 'النوع', s.gender || '', ['', 'ذكر', 'أنثى']),
+    inp('date_of_birth', 'تاريخ الميلاد', s.date_of_birth ? String(s.date_of_birth).slice(0,10) : '', 'date', 'ltr'),
+    inp('governorate', 'المحافظة', s.governorate),
+    sel('stream', 'التشعيب', s.stream || '', ['', 'ثانوي', 'بكالوريا']),
+    inp('specialization', 'التخصص (ثانوي)', s.specialization),
+    inp('track', 'المسار (بكالوريا)', s.track),
+    inp('optional_subject', 'المادة الاختيارية', s.optional_subject)
+  ].join('');
+
+  if (fields.length) {
+    html += `<div style="grid-column:1/-1;border-top:1.5px solid #e2e8f0;padding-top:10px;margin-top:4px;font-weight:800;color:#0f766e">📝 الحقول الديناميكية</div>`;
+    html += fields.map(f => inp('dyn_' + f.id, f.name, responses[f.id] || '')).join('');
+  }
+  document.getElementById('editStudentForm').innerHTML = html;
+  document.getElementById('editStudentModal').classList.add('show');
+}
+function closeEditStudentModal() { document.getElementById('editStudentModal').classList.remove('show'); }
+
+async function saveStudentEdits() {
+  const btn = document.getElementById('saveEditBtn');
+  btn.disabled = true;
+  const g = id => (document.getElementById('ed_' + id)?.value ?? '').trim();
+  try {
+    const patch = {
+      full_name: g('full_name') || student.full_name,
+      student_code: g('student_code') || student.student_code,
+      national_id: g('national_id') || null,
+      grade: g('grade') || null,
+      class_name: g('class_name') || null,
+      study_system: g('study_system') || 'نظامي',
+      religion: g('religion') || null,
+      second_language: g('second_language') || null,
+      seat_no: g('seat_no') || null,
+      committee_no: g('committee_no') || null,
+      enrollment_status: g('enrollment_status') || null,
+      gender: g('gender') || null,
+      date_of_birth: g('date_of_birth') || null,
+      governorate: g('governorate') || null,
+      stream: g('stream') || null,
+      specialization: g('specialization') || null,
+      track: g('track') || null,
+      optional_subject: g('optional_subject') || null
+    };
+    const { error } = await SB.from('students').update(patch).eq('id', student.id);
+    if (error) throw error;
+
+    const dynRows = fields.map(f => ({ student_id: student.id, field_id: f.id, value: g('dyn_' + f.id) }));
+    if (dynRows.length) {
+      const { error: dErr } = await SB.from('student_dynamic_responses').upsert(dynRows, { onConflict: 'student_id,field_id' });
+      if (dErr) throw dErr;
+    }
+
+    await SB.from('admin_logs').insert({
+      admin_id: auth0.user.id, admin_email: auth0.user.email,
+      action: 'تعديل بيانات طالب', details: `تعديل ملف الطالب ${patch.full_name}`,
+      student_id: student.id, student_name: patch.full_name
+    });
+    closeEditStudentModal();
+    Toast.show('✅ تم حفظ تعديلات الطالب بنجاح');
+    await reloadStudent();
+  } catch (e) {
+    Toast.show('❌ فشل الحفظ: ' + e.message, 'error');
+  } finally { btn.disabled = false; }
+}
+
+async function deleteThisStudent() {
+  if (!confirm(`⚠️ حذف الطالب «${student.full_name}» نهائياً؟\nسيتم حذف بياناته ودرجاته واستمارته ولا يمكن التراجع.`)) return;
+  const { error } = await SB.rpc('admin_delete_students', { p_ids: [student.id] });
+  if (error) return Toast.show('خطأ: ' + error.message, 'error');
+  Toast.show('✅ تم حذف الطالب');
+  location.replace('admin-students.html');
 }
 </script>
 </body>
