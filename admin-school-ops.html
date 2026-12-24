@@ -49,19 +49,10 @@ td.name{text-align:right;font-weight:700}
 </style>
 </head>
 <body>
-<header class="topbar">
-  <div class="in">
-    <div class="brand">🏫 إدارة شئون المدرسة (الغياب • التابلت وSprix • الإعلانات)</div>
-    <div class="spacer"></div>
-    <a href="admin-control.html" class="btn ghost sm">🎯 الكنترول</a>
-    <a href="admin-committees.html" class="btn ghost sm">🏛️ اللجان</a>
-    <a href="admin-print-system.html" class="btn ghost sm">🖨️ الطباعة</a>
-    <a href="admin-dashboard.html" class="btn ghost sm">📊 لوحة الأدمن</a>
-    <button class="btn err sm" onclick="Auth.adminLogout()">خروج</button>
+<main class="wrap" style="padding-top:14px">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+    <h2 style="margin:0;color:var(--pri);font-size:19px">🏫 إدارة شئون المدرسة (الغياب • التابلت وSprix • الإعلانات)</h2>
   </div>
-</header>
-
-<main class="wrap">
   <nav class="tabs" id="opsTabs">
     <button class="tab active" data-tab="att">📅 الغياب اليومي وإنذارات 85%</button>
     <button class="tab" data-tab="tab">📱 مركز التابلت ومنصة Sprix</button>
@@ -188,6 +179,7 @@ td.name{text-align:right;font-weight:700}
 
 <script src="lib/supabase.js"></script>
 <script src="lib/auth.js"></script>
+<script src="lib/admin-shell.js"></script>
 <script src="lib/toast.js"></script>
 <script src="lib/escape.js"></script>
 <script src="lib/excel.js"></script>
