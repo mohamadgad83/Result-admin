@@ -1040,13 +1040,71 @@ const FILTER_LABELS = { 'lang:فرنسي': '🇫🇷 فرنسي', 'lang:ألما
 const filterLbl = f => FILTER_LABELS[f] || f || '';
 async function loadUsersAndAssigns() {
   const [{ data: us }, { data: asg }] = await Promise.all([
-    SB.from('grading_users').select('id,username,full_name,role,phone,is_active').order('full_name'),
+    SB.from('grading_users').select('id,username,full_name,role,phone,scope_subject,scope_grade,is_active').order('full_name'),
     SB.from('grading_assignments').select('id,teacher_id,subject,grade,class_name,student_filter,is_active').eq('is_active', true).order('grade').order('class_name')
   ]);
   _users = us || []; _assigns = asg || [];
   const uMap = Object.fromEntries(_users.map(u => [u.id, u.full_name]));
-  $('usersBody').innerHTML = _users.map((u, i) => `<tr><td>${i+1}</td><td class="name">${esc(u.full_name)}</td><td>${esc(u.username)}</td><td><span class="badge ${u.role==='control'?'info':(u.role==='supervisor'?'warn':'gray')}">${u.role==='control'?'🎯 كنترول':(u.role==='supervisor'?'👁️ مشرف':'معلم')}</span></td><td>${esc(u.phone||'—')}</td><td><label class="sw"><input type="checkbox" ${u.is_active?'checked':''} onchange="toggleUser('${u.id}',this)"><span></span></label></td><td><button class="btn ghost sm" onclick="resetUserPw('${u.id}','${esc(u.full_name)}')">🔑</button> <button class="btn ghost sm" onclick="openAssignModal('${u.id}')">➕</button> <button class="btn err sm" onclick="delUser('${u.id}','${esc(u.full_name)}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="7">لا يوجد مستخدمون بعد — اضغط إضافة معلم</td></tr>';
-  $('assignsBody').innerHTML = (asg || []).map((a, i) => `<tr><td>${i+1}</td><td class="name">${esc(uMap[a.teacher_id]||'—')}</td><td>${esc(a.subject)}${a.student_filter ? ` <span class="badge info">${esc(filterLbl(a.student_filter))}</span>` : ''}</td><td>${esc(a.grade)}</td><td><b>${esc(a.class_name)}</b></td><td><button class="btn err sm" onclick="delAssign('${a.id}')">🗑️</button></td></tr>`).join('') || '<tr><td colspan="6">لا توجد إسنادات بعد</td></tr>';
+  $('usersBody').innerHTML = _users.map((u, i) => `<tr><td>${i+1}</td><td class="name">${esc(u.full_name)}</td><td>${esc(u.username)}</td><td><span class="badge ${u.role==='control'?'info':(u.role==='supervisor'?'warn':'gray')}">${u.role==='control'?'🎯 كنترول':(u.role==='supervisor'?'👁️ مشرف':'معلم')}</span></td><td>${esc(u.phone||'—')}</td><td><label class="sw"><input type="checkbox" ${u.is_active?'checked':''} onchange="toggleUser('${u.id}',this)"><span></span></label></td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="openEditUserModal('${u.id}')" title="تعديل بيانات المعلم">✏️</button> <button class="btn ghost sm" onclick="impersonateTeacher('${u.id}')" title="دخول كمعلم إلى بوابة الرصد">📘 دخول</button> <button class="btn ghost sm" onclick="resetUserPw('${u.id}','${esc(u.full_name)}')" title="تغيير كلمة السر">🔑</button> <button class="btn ghost sm" onclick="openAssignModal('${u.id}')" title="إسناد مادة">➕</button> <button class="btn err sm" onclick="delUser('${u.id}','${esc(u.full_name)}')" title="حذف">🗑️</button></td></tr>`).join('') || '<tr><td colspan="7">لا يوجد مستخدمون بعد — اضغط إضافة معلم</td></tr>';
+  $('assignsBody').innerHTML = (asg || []).map((a, i) => `<tr><td>${i+1}</td><td class="name">${esc(uMap[a.teacher_id]||'—')}</td><td>${esc(a.subject)}${a.student_filter ? ` <span class="badge info">${esc(filterLbl(a.student_filter))}</span>` : ''}</td><td>${esc(a.grade)}</td><td><b>${esc(a.class_name)}</b></td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="openEditAssignModal('${a.id}')" title="تعديل الإسناد">✏️</button> <button class="btn err sm" onclick="delAssign('${a.id}')" title="حذف الإسناد">🗑️</button></td></tr>`).join('') || '<tr><td colspan="6">لا توجد إسنادات بعد</td></tr>';
+}
+
+function openEditUserModal(id) {
+  const u = _users.find(x => x.id === id);
+  if (!u) return;
+  const gs = st.boot?.grades_list || [], subs = [...new Set((st.boot?.subjects||[]).map(x=>x.subject))];
+  modal('✏️ تعديل بيانات: ' + u.full_name,
+    `<div class="field"><label>الاسم</label><input class="input" id="euN" value="${esc(u.full_name)}"></div>
+     <div class="field"><label>اسم المستخدم</label><input class="input" id="euU" dir="ltr" value="${esc(u.username)}"></div>
+     <div class="field"><label>الصلاحية</label><select class="select" id="euR" onchange="document.getElementById('euSupBox').style.display=this.value==='supervisor'?'grid':'none'"><option value="teacher" ${u.role==='teacher'?'selected':''}>معلم</option><option value="control" ${u.role==='control'?'selected':''}>🎯 عضو كنترول</option><option value="supervisor" ${u.role==='supervisor'?'selected':''}>👁️ مشرف مادة / وكيل صف</option></select></div>
+     <div id="euSupBox" class="grid2" style="display:${u.role==='supervisor'?'grid':'none'};gap:8px;background:#f8fafc;padding:8px;border-radius:10px;margin-bottom:10px">
+       <div class="field"><label>المادة المشرف عليها</label><select class="select" id="euSub"><option value="">كل المواد</option>${subs.map(s=>`<option value="${esc(s)}" ${u.scope_subject===s?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
+       <div class="field"><label>الصف المشرف عليه</label><select class="select" id="euGrd"><option value="">كل الصفوف</option>${gs.map(g=>`<option value="${esc(g)}" ${u.scope_grade===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+     </div>
+     <div class="field"><label>رقم الهاتف</label><input class="input" id="euPh" dir="ltr" value="${esc(u.phone||'')}"></div>`, [
+    { text: '💾 حفظ التعديلات', cls: 'ok', onClick: async (c, b) => {
+      b.disabled = true;
+      const { error } = await SB.rpc('admin_update_grading_user', {
+        p_user_id: id, p_username: $('euU').value, p_full_name: $('euN').value,
+        p_role: $('euR').value, p_phone: $('euPh').value,
+        p_scope_subject: $('euSub')?.value || '', p_scope_grade: $('euGrd')?.value || ''
+      });
+      b.disabled = false;
+      if (error) return notify(error.message, 'error');
+      c(); notify('تم تحديث بيانات المعلم ✓', 'success'); loadUsersAndAssigns();
+    }},
+    { text: 'إلغاء', cls: 'ghost' }
+  ]);
+}
+
+function openEditAssignModal(id) {
+  const a = _assigns.find(x => x.id === id);
+  if (!a) return;
+  const gs = st.boot?.grades_list || [], subs = [...new Set((st.boot?.subjects||[]).map(x=>x.subject))];
+  modal('✏️ تعديل الإسناد',
+    `<div class="field"><label>المادة</label><input class="input" id="eaS" list="eaSubDl" value="${esc(a.subject)}"><datalist id="eaSubDl">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>
+     <div class="field"><label>تخصيص الطلاب</label><select class="select" id="eaF"><option value="" ${!a.student_filter?'selected':''}>كل طلاب الفصل</option><option value="lang:فرنسي" ${a.student_filter==='lang:فرنسي'?'selected':''}>🇫🇷 فرنسي فقط</option><option value="lang:ألماني" ${a.student_filter==='lang:ألماني'?'selected':''}>🇩🇪 ألماني فقط</option><option value="lang:إيطالي" ${a.student_filter==='lang:إيطالي'?'selected':''}>🇮🇹 إيطالي فقط</option><option value="lang:إسباني" ${a.student_filter==='lang:إسباني'?'selected':''}>🇪🇸 إسباني فقط</option><option value="rel:مسلم" ${a.student_filter==='rel:مسلم'?'selected':''}>☪️ مسلم فقط</option><option value="rel:مسيحي" ${a.student_filter==='rel:مسيحي'?'selected':''}>✝️ مسيحي فقط</option></select></div>
+     <div class="field"><label>الصف</label><select class="select" id="eaG">${gs.map(g=>`<option value="${esc(g)}" ${a.grade===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+     <div class="field"><label>الفصل</label><input class="input" id="eaC" dir="ltr" value="${esc(a.class_name)}"></div>`, [
+    { text: '💾 حفظ', cls: 'ok', onClick: async (c, b) => {
+      b.disabled = true;
+      const { error } = await SB.from('grading_assignments').update({
+        subject: $('eaS').value.trim(), grade: $('eaG').value, class_name: $('eaC').value.trim(), student_filter: $('eaF').value || ''
+      }).eq('id', id);
+      b.disabled = false;
+      if (error) return notify(error.message, 'error');
+      c(); notify('تم تعديل الإسناد ✓', 'success'); loadUsersAndAssigns();
+    }},
+    { text: 'إلغاء', cls: 'ghost' }
+  ]);
+}
+
+async function impersonateTeacher(id) {
+  try {
+    const { data, error } = await SB.rpc('admin_impersonate_teacher', { p_teacher_id: id });
+    if (error) throw error;
+    window.open('teacher-portal.html?impersonate=' + encodeURIComponent(data.token), '_blank');
+  } catch (e) { notify(e.message, 'error'); }
 }
 async function toggleUser(id, el) { const { error } = await SB.from('grading_users').update({ is_active: el.checked }).eq('id', id); if (error) { el.checked = !el.checked; notify(error.message,'error'); } }
 async function delUser(id, nm) { if (!confirm('حذف ' + nm + '؟')) return; await SB.from('grading_users').delete().eq('id', id); notify('تم الحذف ✓','success'); loadUsersAndAssigns(); }

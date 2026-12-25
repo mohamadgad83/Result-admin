@@ -439,7 +439,7 @@ async function reloadSheet() {
     else if (pol === 'sum_only') st.entryMode = 'sum';
     else {
       const saved = localStorage.getItem('t_entry_mode_' + st.period);
-      st.entryMode = (saved === 'avg' || saved === 'sum') ? saved : 'sum';
+      st.entryMode = (saved === 'avg' || saved === 'sum') ? saved : 'avg';
     }
     data.students.forEach(s => data.fields.forEach(f => {
       const rg = (s.raw_grades || {})[f.name] || { avg: s.grades[f.name] || '', raw: s.grades[f.name] || '', mode: 'avg' };
@@ -791,6 +791,11 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.ke
 window.addEventListener('beforeunload', e => { if (Object.keys(st.dirty).length) { e.preventDefault(); e.returnValue = ''; } });
 
 (function init() {
+  const imp = new URLSearchParams(location.search).get('impersonate');
+  if (imp) {
+    sessionStorage.setItem('g_teacher_token', imp);
+    history.replaceState(null, '', location.pathname);
+  }
   const t = sessionStorage.getItem('g_teacher_token');
   if (t) { st.token = t; loadHome(); }
 })();

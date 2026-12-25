@@ -264,6 +264,7 @@ let pendingAction = null;
   const id = new URLSearchParams(location.search).get('id');
   if (!id) { location.href = 'admin-students.html'; return; }
   await load(id);
+  if (new URLSearchParams(location.search).get('edit') === '1' && student) openEditStudentModal();
 })();
 
 // ===== Load All Data =====
