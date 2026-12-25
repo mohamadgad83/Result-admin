@@ -666,18 +666,22 @@ function showDashboard(student) {
   document.getElementById('dashCode').textContent = student.student_code || '—';
   document.getElementById('dashGrade').textContent = student.grade || '—';
 
-  // بطاقة الفصل واللجنة والغياب
+  // بطاقة الفصل واللجنة والغياب والبيانات الأساسية/الدرجات الإضافية
   const exBox = document.getElementById('studentExtrasBox');
   if (exBox) {
     const att = student.attendance || { absent_total: 0, excused: 0, unexcused: 0 };
     const absTot = Number(att.absent_total || 0);
     const absCol = absTot >= 15 ? '#dc2626' : (absTot >= 10 ? '#d97706' : '#0f766e');
     const escH = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    const dashFlds = Array.isArray(student.dashboard_fields) ? student.dashboard_fields : [];
+    const extraCards = dashFlds.map(df => `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px;"><div style="font-size:11.5px;color:#64748b;">📌 ${escH(df.name)}</div><b style="color:#0f766e;font-size:14px;">${escH(df.value || '—')}</b></div>`).join('');
     exBox.style.display = 'block';
     exBox.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;text-align:center;">
       <div style="background:#f8fafc;border-radius:12px;padding:10px;"><div style="font-size:11.5px;color:#64748b;">🏫 الفصل / النظام</div><b style="color:#0f172a;font-size:14px;">${escH(student.class_name || '—')} (${escH(student.study_system || 'نظامي')})</b></div>
+      <div style="background:#f8fafc;border-radius:12px;padding:10px;"><div style="font-size:11.5px;color:#64748b;">🌍 اللغة الثانية / الديانة</div><b style="color:#0f172a;font-size:14px;">${escH(student.second_language || '—')} • ${escH(student.religion || '—')}</b></div>
       <div style="background:#f0fdfa;border-radius:12px;padding:10px;"><div style="font-size:11.5px;color:#0f766e;">🪑 الجلوس / اللجنة</div><b style="color:#0f766e;font-size:14px;">${student.seat_no ? ('جلوس ' + escH(student.seat_no) + (student.committee_no ? ' • لجنة ' + escH(student.committee_no) : '')) : 'لم يُعلن بعد'}</b></div>
       <div style="background:#fffbeb;border-radius:12px;padding:10px;"><div style="font-size:11.5px;color:#92400e;">📅 أيام الغياب المسجلة</div><b style="color:${absCol};font-size:14px;">${absTot} يوم (${Number(att.unexcused||0)} بدون عذر)</b></div>
+      ${extraCards}
     </div>`;
   }
   document.getElementById('dashGender').textContent = student.gender || '—';

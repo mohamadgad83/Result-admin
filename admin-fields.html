@@ -263,6 +263,8 @@ tr:hover td { background: #f8f9fa; }
             <label><input type="checkbox" id="fRequired"> مطلوب</label>
             <label><input type="checkbox" id="fReadonly"> للقراءة فقط (من الإدارة)</label>
             <label><input type="checkbox" id="fVisible" checked> ظاهر للطالب</label>
+            <label><input type="checkbox" id="fShowInBasic"> 🏠 ضمن البيانات الأساسية</label>
+            <label><input type="checkbox" id="fShowOnDash"> 📌 يظهر في بطاقة الطالب الرئيسية</label>
           </div>
 
           <div style="margin-top: 20px; display: flex; gap: 10px;">
@@ -291,11 +293,12 @@ tr:hover td { background: #f8f9fa; }
               <th>ظاهر</th>
               <th>الصلاحية</th>
               <th>مطلوب</th>
+              <th>الموضع</th>
               <th style="width: 120px;">إجراءات</th>
             </tr>
           </thead>
           <tbody id="fieldsTbody">
-            <tr><td colspan="8" style="padding: 30px; color: #999;">⏳ جاري التحميل...</td></tr>
+            <tr><td colspan="9" style="padding: 30px; color: #999;">⏳ جاري التحميل...</td></tr>
           </tbody>
         </table>
       </div>
@@ -467,7 +470,7 @@ function renderFields() {
     const secIcon = sec ? (sec.is_active ? '📂' : '🚫') : '📄';
 
     html += `<tr style="background:linear-gradient(90deg,#1e3c72,#2a5298);">
-      <td colspan="8" style="color:#fff;text-align:right;padding:14px 18px;font-weight:800;">
+      <td colspan="9" style="color:#fff;text-align:right;padding:14px 18px;font-weight:800;">
         ${secIcon} ${esc(secName)}
         <span style="font-size:11px;background:rgba(255,255,255,.2);padding:2px 12px;border-radius:12px;margin-right:10px;">${group.length} حقل</span>
       </td>
@@ -496,6 +499,10 @@ function renderFields() {
                   onclick="quickToggle('${f.id}', 'is_required', ${!f.is_required})">
             ${f.is_required ? '⭐ مطلوب' : '— اختياري'}
           </button>
+        </td>
+        <td style="white-space:nowrap">
+          <button class="toggle-badge ${f.show_in_basic ? 'on' : 'optional'}" onclick="quickToggle('${f.id}', 'show_in_basic', ${!f.show_in_basic})" title="عرض ضمن البيانات الأساسية">${f.show_in_basic ? '🏠 أساسي' : '📂 قسم'}</button>
+          <button class="toggle-badge ${f.show_on_dashboard ? 'on' : 'optional'}" onclick="quickToggle('${f.id}', 'show_on_dashboard', ${!f.show_on_dashboard})" title="عرض في بطاقة الطالب الرئيسية">${f.show_on_dashboard ? '📌 بطاقة' : '📄 استمارة'}</button>
         </td>
         <td>
           <button class="btn btn-sm btn-yellow" onclick="editField('${f.id}')" title="تعديل">✏️</button>
@@ -545,6 +552,8 @@ function editField(id) {
   document.getElementById('fRequired').checked = !!f.is_required;
   document.getElementById('fReadonly').checked = !!f.is_readonly;
   document.getElementById('fVisible').checked = !!f.visible_for_student;
+  document.getElementById('fShowInBasic').checked = !!f.show_in_basic;
+  document.getElementById('fShowOnDash').checked = !!f.show_on_dashboard;
   document.getElementById('fieldFormTitle').textContent = '✏️ تعديل حقل';
   document.getElementById('fieldFormWrap').classList.add('show');
   toggleOptions();
@@ -574,7 +583,9 @@ async function saveField(e) {
       ? document.getElementById('fOptions').value.split(',').map(o => o.trim()).filter(Boolean) : null,
     is_required: document.getElementById('fRequired').checked,
     is_readonly: document.getElementById('fReadonly').checked,
-    visible_for_student: document.getElementById('fVisible').checked
+    visible_for_student: document.getElementById('fVisible').checked,
+    show_in_basic: document.getElementById('fShowInBasic').checked,
+    show_on_dashboard: document.getElementById('fShowOnDash').checked
   };
 
   if (!data.name || !data.field_key) return Toast.show('املأ الحقول المطلوبة', 'warn');

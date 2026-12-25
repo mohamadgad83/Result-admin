@@ -81,6 +81,7 @@ tr.selected{background:#e7f5ea}
 
   <div class="bulk-bar">
     <span>✅ المحدد: <strong id="selDisplay">0</strong></span>
+    <button class="btn" style="background:#0f766e;color:#fff" onclick="openAddStudentModal()">➕ إضافة طالب</button>
     <button class="btn btn-select" onclick="selectAll()">✔️ تحديد الكل</button>
     <button class="btn btn-select" onclick="deselectAll()">✖️ إلغاء الكل</button>
     <button class="btn btn-unlock" onclick="bulkUnlock()">🔓 فتح</button>
@@ -348,6 +349,61 @@ function resetFilters() {
   document.getElementById('filterStatus').value = '';
   currentPage = 1;
   loadStudents();
+}
+
+function openAddStudentModal() {
+  let bg = document.getElementById('addStuBg');
+  if (bg) bg.remove();
+  bg = document.createElement('div');
+  bg.id = 'addStuBg';
+  bg.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  bg.innerHTML = `<div style="background:#fff;border-radius:16px;padding:22px;max-width:620px;width:100%;max-height:88vh;overflow:auto;">
+    <h3 style="margin:0 0 12px;color:#0f766e">➕ إضافة طالب جديد</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px">
+      <div><label style="font-size:12px;font-weight:700">الاسم الكامل *</label><input id="ns_name" class="form-control"></div>
+      <div><label style="font-size:12px;font-weight:700">كود الطالب *</label><input id="ns_code" dir="ltr" class="form-control"></div>
+      <div><label style="font-size:12px;font-weight:700">الرقم القومي *</label><input id="ns_nid" dir="ltr" maxlength="14" class="form-control"></div>
+      <div><label style="font-size:12px;font-weight:700">الصف</label><input id="ns_grade" value="الأول" class="form-control"></div>
+      <div><label style="font-size:12px;font-weight:700">الفصل</label><input id="ns_class" dir="ltr" placeholder="1/1" class="form-control"></div>
+      <div><label style="font-size:12px;font-weight:700">نظام الدراسة</label><select id="ns_sys" class="form-control"><option value="نظامي">نظامي</option><option value="خدمات">خدمات</option><option value="منازل">منازل</option></select></div>
+      <div><label style="font-size:12px;font-weight:700">الديانة</label><select id="ns_rel" class="form-control"><option value="مسلم">مسلم</option><option value="مسيحي">مسيحي</option></select></div>
+      <div><label style="font-size:12px;font-weight:700">اللغة الثانية</label><select id="ns_lang" class="form-control"><option value="فرنسي">فرنسي</option><option value="ألماني">ألماني</option><option value="إيطالي">إيطالي</option><option value="إسباني">إسباني</option></select></div>
+      <div><label style="font-size:12px;font-weight:700">النوع</label><select id="ns_gen" class="form-control"><option value="ذكر">ذكر</option><option value="أنثى">أنثى</option></select></div>
+      <div><label style="font-size:12px;font-weight:700">حالة القيد</label><input id="ns_enr" value="مقيد" class="form-control"></div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin:14px 0;font-weight:700;color:#0f766e;cursor:pointer">
+      <input type="checkbox" id="ns_lock" checked> 🔒 قفل الاستمارة مباشرة (يُحسب ضمن المقفلين)
+    </label>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" style="background:#0f766e;color:#fff" id="ns_save" onclick="saveNewStudent()">💾 حفظ الطالب</button>
+      <button class="btn btn-select" onclick="document.getElementById('addStuBg').remove()">إلغاء</button>
+    </div>
+  </div>`;
+  document.body.appendChild(bg);
+}
+
+async function saveNewStudent() {
+  const g = id => document.getElementById(id)?.value.trim() || '';
+  const full_name = g('ns_name'), student_code = g('ns_code'), national_id = g('ns_nid');
+  if (!full_name || !student_code || !national_id) return Toast.show('الاسم والكود والرقم القومي مطلوبون', 'warn');
+  const lock = document.getElementById('ns_lock')?.checked;
+  const btn = document.getElementById('ns_save'); btn.disabled = true;
+  try {
+    const { error } = await SB.from('students').insert({
+      full_name, student_code, national_id,
+      grade: g('ns_grade') || 'الأول', class_name: g('ns_class') || null,
+      study_system: g('ns_sys') || 'نظامي', religion: g('ns_rel') || null, second_language: g('ns_lang') || null,
+      gender: g('ns_gen') || null, enrollment_status: g('ns_enr') || 'مقيد',
+      is_active: true, is_locked: !!lock, submitted_at: lock ? new Date().toISOString() : null
+    });
+    if (error) throw error;
+    await logAction('إضافة طالب', `إضافة الطالب ${full_name} (${lock ? 'مقفل' : 'مفتوح'})`);
+    document.getElementById('addStuBg').remove();
+    Toast.show('✅ تمت إضافة الطالب بنجاح');
+    await populateGradeFilter();
+    loadStudents();
+  } catch (e) { Toast.show('❌ ' + e.message, 'error'); }
+  finally { btn.disabled = false; }
 }
 </script>
 </body>

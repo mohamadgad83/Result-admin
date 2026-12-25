@@ -1109,11 +1109,20 @@ function renderCoreInfo(s) {
   groups.identity.push({ label: 'الرقم القومي', val: esc(s.national_id_masked), ltr: true });
 
   add('academic', 'grade', 'الصف', esc(s.grade || '—'));
+  add('academic', 'class_name', 'الفصل', esc(s.class_name || '—'));
+  add('academic', 'second_language', 'اللغة الثانية', esc(s.second_language || '—'));
   add('academic', 'enrollment_status', 'حالة القيد', esc(s.enrollment_status || '—'));
 
   add('personal', 'gender', 'النوع', esc(s.gender || '—'));
+  add('personal', 'religion', 'الديانة', esc(s.religion || '—'));
   add('personal', 'date_of_birth', 'تاريخ الميلاد', s.date_of_birth ? new Date(s.date_of_birth).toLocaleDateString('ar-EG') : '—');
   add('personal', 'governorate', 'المحافظة', esc(s.governorate || '—'));
+
+  // الحقول الديناميكية المُعيّنة للظهور ضمن البيانات الأساسية
+  (dynamicFields || []).filter(f => f.show_in_basic && f.visible_for_student !== false).forEach(f => {
+    const val = (responses && responses[f.id] !== undefined) ? responses[f.id] : '';
+    groups.academic.push({ label: esc(f.name), val: esc(val || '—') });
+  });
 
   const groupDefs = [
     { key: 'identity', title: '🆔 الهوية', items: groups.identity },
