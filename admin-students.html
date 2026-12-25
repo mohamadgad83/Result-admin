@@ -63,6 +63,9 @@ tr.selected{background:#e7f5ea}
     <select id="filterGrade" onchange="loadStudents()">
       <option value="">كل الصفوف</option>
     </select>
+    <select id="filterClass" onchange="loadStudents()">
+      <option value="">كل الفصول</option>
+    </select>
     <select id="filterStream" onchange="loadStudents()">
       <option value="">كل التشعيبات</option>
       <option value="ثانوي">ثانوي</option>
@@ -124,7 +127,7 @@ let auth0 = null;
 })();
 
 async function populateGradeFilter() {
-  const { data } = await SB.from('students').select('grade');
+  const { data } = await SB.from('students').select('grade,class_name');
   const grades = [...new Set((data || []).map(s => s.grade).filter(Boolean))].sort((a, b) => {
     const order = ['الأول الثانوي', 'الثاني الثانوي', 'الثالث الثانوي'];
     const ai = order.indexOf(a), bi = order.indexOf(b);
@@ -136,6 +139,9 @@ async function populateGradeFilter() {
   const sel = document.getElementById('filterGrade');
   sel.innerHTML = '<option value="">كل الصفوف</option>' +
     grades.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+  const classes = [...new Set((data || []).map(s => s.class_name).filter(Boolean))].sort();
+  document.getElementById('filterClass').innerHTML = '<option value="">كل الفصول</option>' +
+    classes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
 }
 
 let debounceTimer;
@@ -147,6 +153,8 @@ function buildQuery() {
   if (search) q = q.or(`full_name.ilike.%${search}%,student_code.ilike.%${search}%,national_id.ilike.%${search}%`);
   const grade = document.getElementById('filterGrade').value;
   if (grade) q = q.eq('grade', grade);
+  const cls = document.getElementById('filterClass').value;
+  if (cls) q = q.eq('class_name', cls);
   const stream = document.getElementById('filterStream').value;
   if (stream) q = q.eq('stream', stream);
   const status = document.getElementById('filterStatus').value;
@@ -195,7 +203,7 @@ function render() {
       <td><strong>${esc(s.full_name)}</strong></td>
       <td dir="ltr">${esc(s.student_code)}</td>
       <td dir="ltr">${esc(masked)}</td>
-      <td>${esc(s.grade || '-')}</td>
+      <td>${esc(s.grade || '-')}${s.class_name ? ` <small style="color:#0f766e;font-weight:700">(${esc(s.class_name)})</small>` : ''}</td>
       <td>${esc(s.enrollment_status || '-')}</td>
       <td>${esc(s.stream || '-')}</td>
       <td><span class="badge ${locked ? 'locked' : 'unlocked'}">${locked ? '🔒 مقفل' : '🔓 مفتوح'}</span></td>
@@ -335,6 +343,7 @@ async function logAction(action, details, studentId = null, studentName = null) 
 function resetFilters() {
   document.getElementById('q').value = '';
   document.getElementById('filterGrade').value = '';
+  document.getElementById('filterClass').value = '';
   document.getElementById('filterStream').value = '';
   document.getElementById('filterStatus').value = '';
   currentPage = 1;

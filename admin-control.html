@@ -318,8 +318,17 @@ td.name{text-align:right;font-weight:700}
         <div class="tbl-wrap"><table><thead><tr><th>#</th><th>المعلم</th><th>المادة</th><th>الصف</th><th>الفصل</th><th>الطلاب المرصودون</th><th>نسبة الإنجاز</th><th>آخر تحديث</th></tr></thead><tbody id="tpBody"><tr><td colspan="8" style="color:var(--muted)">اضغط تحديث لعرض نسب الإنجاز</td></tr></tbody></table></div>
       </div>
       <div class="card">
-        <h3 style="margin:0 0 10px;color:var(--pri)">📚 الإسنادات الحالية</h3>
-        <div class="tbl-wrap"><table><thead><tr><th>#</th><th>المعلم</th><th>المادة</th><th>الصف</th><th>الفصل</th><th>حذف</th></tr></thead><tbody id="assignsBody"></tbody></table></div>
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h3 style="margin:0;color:var(--pri)">📚 الإسنادات الحالية <span class="badge gray" id="asCnt">0</span></h3>
+          <div class="row" style="gap:6px;flex-wrap:wrap">
+            <select class="select" id="asFltT" onchange="renderAssigns()"><option value="">كل المعلمين</option></select>
+            <select class="select" id="asFltS" onchange="renderAssigns()"><option value="">كل المواد</option></select>
+            <select class="select" id="asFltG" onchange="renderAssigns()"><option value="">كل الصفوف</option></select>
+            <button class="btn ghost sm" onclick="bulkTransferAssigns()">🔄 نقل المحدد لمعلم</button>
+            <button class="btn err sm" onclick="bulkDeleteAssigns()">🗑️ حذف المحدد</button>
+          </div>
+        </div>
+        <div class="tbl-wrap"><table><thead><tr><th><input type="checkbox" id="asAllCb" onchange="document.querySelectorAll('.as-cb').forEach(c=>c.checked=this.checked)"></th><th>#</th><th>المعلم</th><th>المادة</th><th>الصف</th><th>الفصل</th><th>إدارة</th></tr></thead><tbody id="assignsBody"></tbody></table></div>
       </div>
     </section>
 
@@ -1071,7 +1080,50 @@ async function loadUsersAndAssigns() {
   _users = us || []; _assigns = asg || [];
   const uMap = Object.fromEntries(_users.map(u => [u.id, u.full_name]));
   $('usersBody').innerHTML = _users.map((u, i) => `<tr><td>${i+1}</td><td class="name">${esc(u.full_name)}</td><td>${esc(u.username)}</td><td><span class="badge ${u.role==='control'?'info':(u.role==='supervisor'?'warn':'gray')}">${u.role==='control'?'🎯 كنترول':(u.role==='supervisor'?'👁️ مشرف':'معلم')}</span></td><td>${esc(u.phone||'—')}</td><td><label class="sw"><input type="checkbox" ${u.is_active?'checked':''} onchange="toggleUser('${u.id}',this)"><span></span></label></td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="openEditUserModal('${u.id}')" title="تعديل بيانات المعلم">✏️</button> <button class="btn ghost sm" onclick="impersonateTeacher('${u.id}')" title="دخول كمعلم إلى بوابة الرصد">📘 دخول</button> <button class="btn ghost sm" onclick="resetUserPw('${u.id}','${esc(u.full_name)}')" title="تغيير كلمة السر">🔑</button> <button class="btn ghost sm" onclick="openAssignModal('${u.id}')" title="إسناد مادة">➕</button> <button class="btn err sm" onclick="delUser('${u.id}','${esc(u.full_name)}')" title="حذف">🗑️</button></td></tr>`).join('') || '<tr><td colspan="7">لا يوجد مستخدمون بعد — اضغط إضافة معلم</td></tr>';
-  $('assignsBody').innerHTML = (asg || []).map((a, i) => `<tr><td>${i+1}</td><td class="name">${esc(uMap[a.teacher_id]||'—')}</td><td>${esc(a.subject)}${a.student_filter ? ` <span class="badge info">${esc(filterLbl(a.student_filter))}</span>` : ''}</td><td>${esc(a.grade)}</td><td><b>${esc(a.class_name)}</b></td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="openEditAssignModal('${a.id}')" title="تعديل الإسناد">✏️</button> <button class="btn err sm" onclick="delAssign('${a.id}')" title="حذف الإسناد">🗑️</button></td></tr>`).join('') || '<tr><td colspan="6">لا توجد إسنادات بعد</td></tr>';
+  if ($('asFltT')) {
+    const curT = $('asFltT').value, curS = $('asFltS').value, curG = $('asFltG').value;
+    $('asFltT').innerHTML = '<option value="">كل المعلمين</option>' + _users.filter(u=>u.role==='teacher').map(u=>`<option value="${u.id}">${esc(u.full_name)}</option>`).join('');
+    $('asFltS').innerHTML = '<option value="">كل المواد</option>' + [...new Set(_assigns.map(a=>a.subject))].sort().map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    $('asFltG').innerHTML = '<option value="">كل الصفوف</option>' + [...new Set(_assigns.map(a=>a.grade))].sort().map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('');
+    $('asFltT').value = curT; $('asFltS').value = curS; $('asFltG').value = curG;
+  }
+  renderAssigns();
+}
+
+function renderAssigns() {
+  const uMap = Object.fromEntries(_users.map(u => [u.id, u.full_name]));
+  const ft = $('asFltT')?.value || '', fs = $('asFltS')?.value || '', fg = $('asFltG')?.value || '';
+  const list = _assigns.filter(a => (!ft || a.teacher_id === ft) && (!fs || a.subject === fs) && (!fg || a.grade === fg));
+  if ($('asCnt')) $('asCnt').textContent = list.length;
+  if ($('asAllCb')) $('asAllCb').checked = false;
+  $('assignsBody').innerHTML = list.map((a, i) => `<tr><td><input type="checkbox" class="as-cb" value="${a.id}"></td><td>${i+1}</td><td class="name">${esc(uMap[a.teacher_id]||'—')}</td><td>${esc(a.subject)}${a.student_filter ? ` <span class="badge info">${esc(filterLbl(a.student_filter))}</span>` : ''}</td><td>${esc(a.grade)}</td><td><b>${esc(a.class_name)}</b></td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="openEditAssignModal('${a.id}')" title="تعديل أو نقل الإسناد">✏️</button> <button class="btn err sm" onclick="delAssign('${a.id}')" title="حذف الإسناد">🗑️</button></td></tr>`).join('') || '<tr><td colspan="7">لا توجد إسنادات مطابقة</td></tr>';
+}
+
+async function bulkDeleteAssigns() {
+  const ids = [...document.querySelectorAll('.as-cb:checked')].map(c => c.value);
+  if (!ids.length) return notify('حدد إسناداً واحداً على الأقل', 'warning');
+  if (!confirm(`حذف ${ids.length} إسناد نهائياً؟`)) return;
+  const { error } = await SB.from('grading_assignments').delete().in('id', ids);
+  if (error) return notify(error.message, 'error');
+  notify(`تم حذف ${ids.length} إسناد ✓`, 'success'); loadUsersAndAssigns();
+}
+
+function bulkTransferAssigns() {
+  const ids = [...document.querySelectorAll('.as-cb:checked')].map(c => c.value);
+  if (!ids.length) return notify('حدد الإسنادات المطلوب نقلها أولاً', 'warning');
+  const teachers = _users.filter(u => u.role === 'teacher' && u.is_active);
+  modal(`🔄 نقل ${ids.length} إسناد لمعلم آخر`,
+    `<div class="field"><label>المعلم الجديد</label><select class="select" id="btNewT">${teachers.map(u=>`<option value="${u.id}">${esc(u.full_name)} (${esc(u.username)})</option>`).join('')}</select></div>`, [
+    { text: '🔄 تأكيد النقل', cls: 'ok', onClick: async (c, b) => {
+      const tid = $('btNewT').value; if (!tid) return;
+      b.disabled = true;
+      const { error } = await SB.from('grading_assignments').update({ teacher_id: tid }).in('id', ids);
+      b.disabled = false;
+      if (error) return notify(error.message, 'error');
+      c(); notify(`تم نقل ${ids.length} إسناد بنجاح ✓`, 'success'); loadUsersAndAssigns();
+    }},
+    { text: 'إلغاء', cls: 'ghost' }
+  ]);
 }
 
 function openEditUserModal(id) {
@@ -1106,15 +1158,16 @@ function openEditAssignModal(id) {
   const a = _assigns.find(x => x.id === id);
   if (!a) return;
   const gs = st.boot?.grades_list || [], subs = [...new Set((st.boot?.subjects||[]).map(x=>x.subject))];
-  modal('✏️ تعديل الإسناد',
-    `<div class="field"><label>المادة</label><input class="input" id="eaS" list="eaSubDl" value="${esc(a.subject)}"><datalist id="eaSubDl">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>
+  modal('✏️ تعديل / نقل الإسناد',
+    `<div class="field"><label>المعلم</label><select class="select" id="eaT">${_users.map(u=>`<option value="${u.id}" ${u.id===a.teacher_id?'selected':''}>${esc(u.full_name)} (${esc(u.username)})</option>`).join('')}</select></div>
+     <div class="field"><label>المادة</label><input class="input" id="eaS" list="eaSubDl" value="${esc(a.subject)}"><datalist id="eaSubDl">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>
      <div class="field"><label>تخصيص الطلاب</label><select class="select" id="eaF"><option value="" ${!a.student_filter?'selected':''}>كل طلاب الفصل</option><option value="lang:فرنسي" ${a.student_filter==='lang:فرنسي'?'selected':''}>🇫🇷 فرنسي فقط</option><option value="lang:ألماني" ${a.student_filter==='lang:ألماني'?'selected':''}>🇩🇪 ألماني فقط</option><option value="lang:إيطالي" ${a.student_filter==='lang:إيطالي'?'selected':''}>🇮🇹 إيطالي فقط</option><option value="lang:إسباني" ${a.student_filter==='lang:إسباني'?'selected':''}>🇪🇸 إسباني فقط</option><option value="rel:مسلم" ${a.student_filter==='rel:مسلم'?'selected':''}>☪️ مسلم فقط</option><option value="rel:مسيحي" ${a.student_filter==='rel:مسيحي'?'selected':''}>✝️ مسيحي فقط</option></select></div>
      <div class="field"><label>الصف</label><select class="select" id="eaG">${gs.map(g=>`<option value="${esc(g)}" ${a.grade===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
      <div class="field"><label>الفصل</label><input class="input" id="eaC" dir="ltr" value="${esc(a.class_name)}"></div>`, [
     { text: '💾 حفظ', cls: 'ok', onClick: async (c, b) => {
       b.disabled = true;
       const { error } = await SB.from('grading_assignments').update({
-        subject: $('eaS').value.trim(), grade: $('eaG').value, class_name: $('eaC').value.trim(), student_filter: $('eaF').value || ''
+        teacher_id: $('eaT').value, subject: $('eaS').value.trim(), grade: $('eaG').value, class_name: $('eaC').value.trim(), student_filter: $('eaF').value || ''
       }).eq('id', id);
       b.disabled = false;
       if (error) return notify(error.message, 'error');
@@ -1158,20 +1211,31 @@ function resetUserPw(id, nm) {
 function openAssignModal(preId) {
   const gs = st.boot.grades_list || [], subs = [...new Set((st.boot.subjects||[]).map(x=>x.subject))];
   const initG = gs[0] || '';
+  const getCurClasses = () => {
+    const tid = $('asT')?.value, sub = $('asS')?.value.trim(), grd = $('asG')?.value, flt = $('asF')?.value || '';
+    return _assigns.filter(a => a.teacher_id === tid && a.subject === sub && a.grade === grd && (a.student_filter || '') === flt).map(a => a.class_name);
+  };
   const renderChips = g => {
     const cls = (st.boot.classes_by_grade || {})[g] || [];
-    return cls.length ? cls.map(c => `<button type="button" class="btn ghost sm as-chip" data-c="${esc(c)}" style="padding:4px 9px">${esc(c)}</button>`).join(' ') : '<span style="font-size:12px;color:var(--muted)">لا توجد فصول مسجلة لهذا الصف</span>';
+    const curSet = new Set(getCurClasses());
+    return cls.length ? cls.map(c => `<button type="button" class="btn ${curSet.has(c)?'ok':'ghost'} sm as-chip" data-c="${esc(c)}" style="padding:4px 9px">${esc(c)}</button>`).join(' ') : '<span style="font-size:12px;color:var(--muted)">لا توجد فصول مسجلة لهذا الصف</span>';
   };
-  modal('📚 إسناد مادة لمعلم', `<div class="field"><label>المعلم</label><select class="select" id="asT">${_users.map(u=>`<option value="${u.id}" ${u.id===preId?'selected':''}>${esc(u.full_name)} (${esc(u.username)})</option>`).join('')}</select></div><div class="field"><label>المادة</label><input class="input" id="asS" list="subDl"><datalist id="subDl">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="field"><label>تخصيص الطلاب (اختياري — للغة الثانية والديانة)</label><select class="select" id="asF"><option value="">كل طلاب الفصل (افتراضي)</option><option value="lang:فرنسي">🇫🇷 اللغة الثانية: فرنسي فقط</option><option value="lang:ألماني">🇩🇪 اللغة الثانية: ألماني فقط</option><option value="lang:إيطالي">🇮🇹 اللغة الثانية: إيطالي فقط</option><option value="lang:إسباني">🇪🇸 اللغة الثانية: إسباني فقط</option><option value="rel:مسلم">☪️ الديانة: مسلم فقط</option><option value="rel:مسيحي">✝️ الديانة: مسيحي فقط</option></select></div><div class="field"><label>الصف</label><select class="select" id="asG">${gs.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div><div class="field"><label>اضغط لاختيار الفصول المسجلة بالمدرسة (أو اكتبها بالأسفل)</label><div id="asChips" class="row" style="gap:6px;margin-bottom:6px">${renderChips(initG)}</div><input class="input" id="asC" dir="ltr" placeholder="1/1, 2/1, 3/1"></div>`, [
-    { text: '💾 إسناد', cls: 'ok', onClick: async (c, b) => {
-      const cls = $('asC').value.split(/[,،\n]+/).map(x=>x.trim()).filter(Boolean);
-      const flt = $('asF').value || '';
-      if (!$('asT').value || !$('asS').value.trim() || !cls.length) return notify('أكمل البيانات','warning');
+  modal('📚 إسناد وتعديل فصول معلم', `<div class="field"><label>المعلم</label><select class="select" id="asT">${_users.map(u=>`<option value="${u.id}" ${u.id===preId?'selected':''}>${esc(u.full_name)} (${esc(u.username)})</option>`).join('')}</select></div><div class="field"><label>المادة</label><input class="input" id="asS" list="subDl"><datalist id="subDl">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div><div class="field"><label>تخصيص الطلاب (اختياري — للغة الثانية والديانة)</label><select class="select" id="asF"><option value="">كل طلاب الفصل (افتراضي)</option><option value="lang:فرنسي">🇫🇷 اللغة الثانية: فرنسي فقط</option><option value="lang:ألماني">🇩🇪 اللغة الثانية: ألماني فقط</option><option value="lang:إيطالي">🇮🇹 اللغة الثانية: إيطالي فقط</option><option value="lang:إسباني">🇪🇸 اللغة الثانية: إسباني فقط</option><option value="rel:مسلم">☪️ الديانة: مسلم فقط</option><option value="rel:مسيحي">✝️ الديانة: مسيحي فقط</option></select></div><div class="field"><label>الصف</label><select class="select" id="asG">${gs.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div><div class="field"><label>اضغط لاختيار أو إلغاء الفصول (الأخضر = مُسند حالياً)</label><div id="asChips" class="row" style="gap:6px;margin-bottom:6px">${renderChips(initG)}</div><input class="input" id="asC" dir="ltr" placeholder="1/1, 2/1, 3/1"></div>`, [
+    { text: '💾 حفظ الإسناد', cls: 'ok', onClick: async (c, b) => {
+      const cls = [...new Set($('asC').value.split(/[,،\n]+/).map(x=>x.trim()).filter(Boolean))];
+      const tid = $('asT').value, sub = $('asS').value.trim(), grd = $('asG').value, flt = $('asF').value || '';
+      if (!tid || !sub) return notify('اختر المعلم والمادة','warning');
       b.disabled = true;
-      const rows = cls.map(cl => ({ teacher_id: $('asT').value, subject: $('asS').value.trim(), grade: $('asG').value, class_name: cl, student_filter: flt, is_active: true }));
-      const { error } = await SB.from('grading_assignments').upsert(rows, { onConflict: 'teacher_id,subject,grade,class_name,student_filter' });
-      b.disabled = false; if (error) return notify(error.message,'error');
-      c(); notify(`تم إسناد ${cls.length} فصل ✓`,'success'); loadUsersAndAssigns();
+      const existing = _assigns.filter(a => a.teacher_id === tid && a.subject === sub && a.grade === grd && (a.student_filter || '') === flt);
+      const toDel = existing.filter(a => !cls.includes(a.class_name)).map(a => a.id);
+      if (toDel.length) await SB.from('grading_assignments').delete().in('id', toDel);
+      if (cls.length) {
+        const rows = cls.map(cl => ({ teacher_id: tid, subject: sub, grade: grd, class_name: cl, student_filter: flt, is_active: true }));
+        const { error } = await SB.from('grading_assignments').upsert(rows, { onConflict: 'teacher_id,subject,grade,class_name,student_filter' });
+        if (error) { b.disabled = false; return notify(error.message,'error'); }
+      }
+      b.disabled = false;
+      c(); notify(`تم تحديث إسناد ${cls.length} فصل ✓`,'success'); loadUsersAndAssigns();
     }}
   ]);
   const bindChips = () => {
@@ -1186,8 +1250,16 @@ function openAssignModal(preId) {
       };
     });
   };
-  bindChips();
-  $('asG').onchange = () => { $('asChips').innerHTML = renderChips($('asG').value); bindChips(); };
+  const syncFromCurrent = () => {
+    $('asChips').innerHTML = renderChips($('asG').value);
+    $('asC').value = getCurClasses().join(', ');
+    bindChips();
+  };
+  syncFromCurrent();
+  $('asG').onchange = syncFromCurrent;
+  $('asT').onchange = syncFromCurrent;
+  $('asF').onchange = syncFromCurrent;
+  $('asS').oninput = syncFromCurrent;
 }
 
 // ===== 5. إدارة الأعمدة والفترات والمواد (بدون SQL!) =====
