@@ -147,6 +147,10 @@ td.name{text-align:right;font-weight:700}
         <div id="ceTools" class="row hidden" style="background:#f8fafc;padding:8px 10px;border-radius:10px;border:1px solid var(--line);margin-bottom:10px">
           <input class="input" id="ceSearch" placeholder="🔍 بحث بالاسم/الكود/الجلوس/السري" style="min-width:220px">
           <select class="select" id="ceFlt"><option value="">الكل</option><option value="empty">لم يُرصد</option><option value="abs">غائب نظري</option><option value="fail">دور ثانٍ</option></select>
+          <select class="select" id="ceDispToggle" onchange="toggleCeDisp(this.value)" title="عرض فروع التقييمات">
+            <option value="detailed_fields">📊 كل فروع التقييمات</option>
+            <option value="total_only">∑ مجموع التقييمات فقط</option>
+          </select>
           <span class="spacer"></span>
           <div id="ceKpis" class="row"></div>
         </div>
@@ -663,7 +667,8 @@ async function loadExamSheet() {
     if ($('ceExpBtn')) $('ceExpBtn').classList.remove('hidden');
     if ($('ceImpBtn')) $('ceImpBtn').classList.remove('hidden');
     const comps = Array.isArray(data.exam_components) && data.exam_components.length ? data.exam_components : [{ key: 'obj', label: 'تحريري', max: data.exam_max }];
-    const showDet = data.eval_display === 'detailed_fields' && Array.isArray(data.eval_fields) && data.eval_fields.length > 0;
+    const showDet = data.eval_display !== 'total_only' && Array.isArray(data.eval_fields) && data.eval_fields.length > 0;
+    if ($('ceDispToggle')) $('ceDispToggle').value = showDet ? 'detailed_fields' : 'total_only';
     const detFields = showDet ? data.eval_fields : [];
     const maxTot = Number(data.eval_max) + Number(data.exam_max);
     $('ceMeta').innerHTML = `${secMode?'<span class="badge info">🔒 وضع السري</span> • ':''}الطلاب: <b>${data.students.length}</b> • التقييم: <b>${data.eval_max}</b> (${esc(data.eval_period||'WF')}${showDet?' — عرض تفصيلي':' — إجمالي فقط'}) • النظري: <b>${data.exam_max}</b> (${comps.map(c=>`${c.label}:${c.max}`).join(' + ')}) • النجاح: <b>${data.min_total_pct}%</b>`;
@@ -691,26 +696,44 @@ async function loadExamSheet() {
         }).join('') + `<td class="ce-ex"><b>${esc(s.exam_score || '—')}</b></td>`;
       }
       const txt = secMode ? String(s.secret||'') : `${s.name} ${s.code} ${s.seat_no} ${s.class_name}`.toLowerCase();
-      return `<tr data-i="${i}" data-sid="${s.id}" data-man="${isMan?1:0}" data-st="${calc.code}" data-txt="${esc(txt)}"><td>${i+1}</td>${idCols}${evCols}${exCols}<td class="ce-tot"><b>${calc.tot}</b></td><td class="ce-st">${calc.badge}</td></tr>`;
+      return `<tr data-i="${i}" data-sid="${s.id}" data-man="${isMan?1:0}" data-st="${calc.code}" data-txt="${esc(txt)}"><td>${i+1}</td>${idCols}${evCols}${exCols}<td class="ce-tot"><b>${calc.tot}</b></td><td class="ce-tier">${calc.tier||'—'}</td><td class="ce-st">${calc.badge}</td></tr>`;
     }).join('');
     const thId = secMode ? '<th>الرقم السري 🔒</th>' : '<th>الجلوس/الكود</th><th>اسم الطالب</th><th>الفصل</th>';
     const thEv = detFields.map(f => `<th style="font-size:11.5px;background:#f0fdfa">${esc(f.name)}<div style="font-size:10px;color:var(--muted)">(${f.avg_max})</div></th>`).join('') + `<th>التقييم (${data.eval_max})</th>`;
     const thEx = comps.map(c => `<th>${esc(c.label)} (${c.max})</th>`).join('') + `<th>النظري (${data.exam_max})</th>`;
-    $('ceWrap').innerHTML = `<table id="ceTbl"><thead><tr><th>م</th>${thId}${thEv}${thEx}<th>المجموع (${maxTot})</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>`;
+    $('ceWrap').innerHTML = `<table id="ceTbl"><thead><tr><th>م</th>${thId}${thEv}${thEx}<th>المجموع (${maxTot})</th><th>التقدير</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>`;
     refreshCeKpis();
   } catch (e) { notify(e.message, 'error'); }
 }
 
+function gradeTier(score, max, passPct = 50) {
+  if (score === '' || score === null || !max) return '—';
+  const pct = (Number(score) / Number(max)) * 100;
+  if (pct >= 85) return 'ممتاز';
+  if (pct >= 75) return 'جيد جداً';
+  if (pct >= 65) return 'جيد';
+  if (pct >= Number(passPct || 50)) return 'مقبول';
+  return 'دون المستوى';
+}
+
+async function toggleCeDisp(val) {
+  if (st.boot?.settings) st.boot.settings.control_eval_display = val;
+  if ($('sCtrlEvalDisp')) $('sCtrlEvalDisp').value = val;
+  try { await SB.from('grading_settings').upsert({ key: 'control_eval_display', value: val }, { onConflict: 'key' }); } catch (_) {}
+  loadExamSheet();
+}
+
 function calcRow(ev, ex, d, isMan) {
-  if (!isMan && ev === '' && ex === '') return { tot: '—', code: 'empty', badge: '<span class="badge gray">—</span>' };
-  if (isMan && ex === '') return { tot: '—', code: 'empty', badge: '<span class="badge gray">—</span>' };
+  if (!isMan && ev === '' && ex === '') return { tot: '—', tier: '—', code: 'empty', badge: '<span class="badge gray">—</span>' };
+  if (isMan && ex === '') return { tot: '—', tier: '—', code: 'empty', badge: '<span class="badge gray">—</span>' };
   const maxTot = Number(d.eval_max) + Number(d.exam_max);
-  if (ex === 'غ') return { tot: isMan ? 0 : (ev===''?0:Number(ev)), code: 'abs', badge: '<span class="badge err">غائب نظري (دور ثانٍ)</span>' };
-  const tot = isMan ? Number(ex) : Math.round(((ev===''?0:Number(ev)) + (ex===''?0:Number(ex))) * 10) / 10;
+  if (ex === 'غ') return { tot: isMan ? 0 : (ev===''?0:Number(ev)), tier: 'دون المستوى', code: 'abs', badge: '<span class="badge err">غائب نظري (دور ثانٍ)</span>' };
+  const tot = isMan ? Number(ex) : Math.round(((ev===''?0:Number(ev)) + (ex===''?0:Number(ex))) * 100) / 100;
   const okTot = tot >= maxTot * (Number(d.min_total_pct) / 100);
   const okEx = isMan || Number(d.min_exam_pct) <= 0 || ex === '' || Number(ex) >= Number(d.exam_max) * (Number(d.min_exam_pct) / 100);
-  if (okTot && okEx) return { tot, code: 'pass', badge: '<span class="badge ok">ناجح ✓</span>' };
-  return { tot, code: 'fail', badge: `<span class="badge err">${!okEx ? 'ورقة امتحانية' : 'دور ثانٍ'}</span>` };
+  const tier = gradeTier(tot, maxTot, d.min_total_pct);
+  if (okTot && okEx) return { tot, tier, code: 'pass', badge: '<span class="badge ok">ناجح ✓</span>' };
+  return { tot, tier, code: 'fail', badge: `<span class="badge err">${!okEx ? 'ورقة امتحانية' : 'دور ثانٍ'}</span>` };
 }
 
 function refreshCeKpis() {
@@ -741,11 +764,13 @@ $('ceWrap').oninput = e => {
       else if (v === 'غ') { hasAbs = true; any = true; }
       else if (v !== '') { sum += Number(v); any = true; }
     });
-    if (allOk && any) exVal = hasAbs ? 'غ' : String(Math.round(sum * 10) / 10);
+    if (allOk && any) exVal = hasAbs ? 'غ' : String(Math.round(sum * 100) / 100);
     tr.querySelector('.ce-ex').innerHTML = `<b>${esc(exVal || '—')}</b>`;
   }
   const calc = calcRow(ev, exVal, d, isMan);
-  tr.dataset.st = calc.code; tr.querySelector('.ce-tot').innerHTML = `<b>${calc.tot}</b>`; tr.querySelector('.ce-st').innerHTML = calc.badge;
+  tr.dataset.st = calc.code; tr.querySelector('.ce-tot').innerHTML = `<b>${calc.tot}</b>`;
+  const tierCell = tr.querySelector('.ce-tier'); if (tierCell) tierCell.textContent = calc.tier || '—';
+  tr.querySelector('.ce-st').innerHTML = calc.badge;
   refreshCeKpis();
 };
 
@@ -793,7 +818,7 @@ async function saveExamSheet() {
         if (v !== (el.dataset.orig || '')) dirty = true;
         if (v !== '') { comps[el.dataset.ck] = v; any = true; if (v === 'غ') hasAbs = true; else sum += Number(v); }
       }
-      if (dirty) changes.push({ student_id: sid, exam_score: any ? (hasAbs ? 'غ' : String(Math.round(sum*10)/10)) : '', components: comps });
+      if (dirty) changes.push({ student_id: sid, exam_score: any ? (hasAbs ? 'غ' : String(Math.round(sum*100)/100)) : '', components: comps });
     }
   }
   if (!changes.length) return notify('لا توجد تعديلات للحفظ', 'info');
@@ -834,15 +859,15 @@ async function computeAll(gradeOverride, modeOverride) {
       const x1 = exMap[`${st.id}|T1|${sub.subject}`] || '', x2 = exMap[`${st.id}|T2|${sub.subject}`] || '';
       evalAbs += Number(e1?.abs || 0) + Number(e2?.abs || 0);
       examAbs += (x1 === 'غ' ? 1 : 0) + (x2 === 'غ' ? 1 : 0);
-      const ev1 = e1 ? Math.round(Number(e1.raw70) * (Number(sub.eval_max) / 70) * 10) / 10 : '';
-      const ev2 = e2 ? Math.round(Number(e2.raw70) * (Number(sub.eval_max) / 70) * 10) / 10 : '';
+      const ev1 = e1 ? Math.round(Number(e1.raw70) * (Number(sub.eval_max) / 70) * 100) / 100 : '';
+      const ev2 = e2 ? Math.round(Number(e2.raw70) * (Number(sub.eval_max) / 70) * 100) / 100 : '';
       const tVal = (ev, ex) => isMan ? (ex && ex !== 'غ' ? Number(ex) : 0) : ((ev === '' ? 0 : Number(ev)) + (ex && ex !== 'غ' ? Number(ex) : 0));
       const maxOne = Number(sub.eval_max) + Number(sub.exam_max);
       let score = 0, maxS = maxOne, hasData = false, exRule = '';
       if (mode === 't1') { hasData = ev1 !== '' || x1 !== ''; score = tVal(ev1, x1); exRule = x1; }
       else if (mode === 't2') { hasData = ev2 !== '' || x2 !== ''; score = tVal(ev2, x2); exRule = x2; }
-      else if (mode === 'avg') { hasData = ev1 !== '' || ev2 !== '' || x1 !== '' || x2 !== ''; score = Math.round(((tVal(ev1,x1)+tVal(ev2,x2))/2)*10)/10; exRule = x2; }
-      else { hasData = ev1 !== '' || ev2 !== '' || x1 !== '' || x2 !== ''; score = Math.round((tVal(ev1,x1)+tVal(ev2,x2))*10)/10; maxS = maxOne * 2; exRule = x2; }
+      else if (mode === 'avg') { hasData = ev1 !== '' || ev2 !== '' || x1 !== '' || x2 !== ''; score = Math.round(((tVal(ev1,x1)+tVal(ev2,x2))/2)*100)/100; exRule = x2; }
+      else { hasData = ev1 !== '' || ev2 !== '' || x1 !== '' || x2 !== ''; score = Math.round((tVal(ev1,x1)+tVal(ev2,x2))*100)/100; maxS = maxOne * 2; exRule = x2; }
 
       const pp = Number(sub.pass_pct || 0) || minTot, reasons = [];
       if (hasData) {
@@ -860,10 +885,10 @@ async function computeAll(gradeOverride, modeOverride) {
         if (!srOk) stillFailed.push(sub.subject);
       }
       if (sub.in_total) { grand += score; grandMax += maxS; }
-      subScores[sub.subject] = { eval1: isMan ? 'منازل' : ev1, exam1: x1, eval2: isMan ? 'منازل' : ev2, exam2: x2, score: hasData ? score : '', max: maxS, pass: hasData && !reasons.length, reason: reasons.join(' + '), inTotal: sub.in_total, sr: srVal };
+      subScores[sub.subject] = { eval1: isMan ? 'منازل' : ev1, exam1: x1, eval2: isMan ? 'منازل' : ev2, exam2: x2, score: hasData ? score : '', max: maxS, tier: hasData ? gradeTier(score, maxS, pp) : '—', pass: hasData && !reasons.length, reason: reasons.join(' + '), inTotal: sub.in_total, sr: srVal };
     });
-    grand = Math.round(grand * 10) / 10;
-    const pct = grandMax ? Math.round(grand / grandMax * 1000) / 10 : 0;
+    grand = Math.round(grand * 100) / 100;
+    const pct = grandMax ? Math.round(grand / grandMax * 10000) / 100 : 0;
     const hasAny = Object.values(subScores).some(x => x.score !== '');
     const status = !hasAny ? 'incomplete' : (!failed.length ? 'pass' : 'fail');
     const isRep = /معيد|راسب/.test(st.enroll || '');
