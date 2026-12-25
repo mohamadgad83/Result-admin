@@ -779,8 +779,11 @@ function openEditStudentModal() {
   const s = student;
   const inp = (id, lbl, val, type = 'text', dir = 'rtl') =>
     `<div><label style="display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:3px">${esc(lbl)}</label><input id="ed_${id}" type="${type}" dir="${dir}" value="${esc(val ?? '')}" style="width:100%;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:13.5px"></div>`;
-  const sel = (id, lbl, val, opts) =>
-    `<div><label style="display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:3px">${esc(lbl)}</label><select id="ed_${id}" style="width:100%;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:13.5px;background:#fff">${opts.map(o => `<option value="${esc(o)}" ${(val||'')===o?'selected':''}>${esc(o||'—')}</option>`).join('')}</select></div>`;
+  const sel = (id, lbl, val, opts) => {
+    const v = (val || '').trim();
+    const list = (v && !opts.includes(v)) ? [opts[0], v, ...opts.slice(1)] : opts;
+    return `<div><label style="display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:3px">${esc(lbl)}</label><select id="ed_${id}" style="width:100%;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:13.5px;background:#fff">${list.map(o => `<option value="${esc(o)}" ${v===o?'selected':''}>${esc(o||'—')}</option>`).join('')}</select></div>`;
+  };
 
   let html = [
     inp('full_name', 'الاسم الكامل', s.full_name),

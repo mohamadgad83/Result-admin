@@ -793,7 +793,7 @@ body {
 
     <div id="dynamicFields"></div>
 
-    <div class="declaration-section" id="declarationSection">
+    <div class="declaration-section" id="declarationSection" style="display:none!important">
       <h3>📋 إقرار وتعهد</h3>
       <div class="declaration-text">
         <p>أنا الطالب/ة: <strong id="declarationStudentName">—</strong></p>
@@ -820,8 +820,7 @@ body {
     </div>
 
     <div id="formActions">
-      <button type="button" class="btn-success" id="saveBtn" onclick="showWarning()">💾 حفظ وتقديم الطلب</button>
-      <a href="student-pdf.html" class="btn-primary" id="pdfBtn" style="display:none;">📄 طباعة PDF</a>
+      <button type="button" class="btn-success" id="saveBtn" onclick="showWarning()">💾 حفظ البيانات</button>
     </div>
 
   </div>
@@ -1371,16 +1370,7 @@ function updateProgress() {
 }
 
 function showWarning() {
-  if (isLocked) return;
-
-  const declCfg = cfgOf('declaration');
-  const declRequired = declCfg.is_visible !== false && declCfg.is_required === true;
-
-  if (declRequired && !isDeclarationApproved) {
-    Toast.show('يجب الموافقة على الإقرار أولاً', 'error');
-    document.getElementById('declarationSection').scrollIntoView({ behavior: 'smooth' });
-    return;
-  }
+  if (isLocked || isSaving) return;
 
   const stream = document.getElementById('stream').value;
   const streamCfg = cfgOf('stream');
@@ -1405,8 +1395,7 @@ function showWarning() {
     Toast.show('❌ حقول مطلوبة: ' + missing.join('، '), 'error', 5000);
     return;
   }
-  document.getElementById('warningConfirmBox').classList.add('show');
-  document.getElementById('warningConfirmBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  confirmSave();
 }
 
 function cancelWarning() {
@@ -1472,7 +1461,6 @@ async function showLocked(s) {
       </div>` : ''}
       <div class="locked-actions">
         ${canRequest ? '<button class="btn-request" onclick="showRequestModal()">📩 طلب فتح التعديل</button>' : ''}
-        <a href="student-pdf.html" class="btn-print-only">📄 طباعة PDF</a>
       </div>
     </div>`;
 }
