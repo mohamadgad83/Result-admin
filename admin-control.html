@@ -299,7 +299,7 @@ td.name{text-align:right;font-weight:700}
             <button class="btn ghost sm" onclick="openImportAssignsModal()">📥 استيراد إسنادات (Excel)</button>
           </div>
         </div>
-        <div class="tbl-wrap"><table><thead><tr><th>#</th><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>الهاتف</th><th>نشط</th><th>إجراءات</th></tr></thead><tbody id="usersBody"></tbody></table></div>
+        <div class="tbl-wrap"><table><thead><tr><th>#</th><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>حالة الإنجاز</th><th>الهاتف</th><th>نشط</th><th>إجراءات</th></tr></thead><tbody id="usersBody"></tbody></table></div>
       </div>
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
@@ -1081,8 +1081,7 @@ async function loadUsersAndAssigns() {
     SB.from('grading_assignments').select('id,teacher_id,subject,grade,class_name,student_filter,is_active').eq('is_active', true).order('grade').order('class_name')
   ]);
   _users = us || []; _assigns = asg || [];
-  const uMap = Object.fromEntries(_users.map(u => [u.id, u.full_name]));
-  $('usersBody').innerHTML = _users.map((u, i) => `<tr><td>${i+1}</td><td class="name">${esc(u.full_name)}</td><td>${esc(u.username)}</td><td><span class="badge ${u.role==='control'?'info':(u.role==='supervisor'?'warn':'gray')}">${u.role==='control'?'🎯 كنترول':(u.role==='supervisor'?'👁️ مشرف':'معلم')}</span></td><td>${esc(u.phone||'—')}</td><td><label class="sw"><input type="checkbox" ${u.is_active?'checked':''} onchange="toggleUser('${u.id}',this)"><span></span></label></td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="openEditUserModal('${u.id}')" title="تعديل بيانات المعلم">✏️</button> <button class="btn ghost sm" onclick="impersonateTeacher('${u.id}')" title="دخول كمعلم إلى بوابة الرصد">📘 دخول</button> <button class="btn ghost sm" onclick="resetUserPw('${u.id}','${esc(u.full_name)}')" title="تغيير كلمة السر">🔑</button> <button class="btn ghost sm" onclick="openAssignModal('${u.id}')" title="إسناد مادة">➕</button> <button class="btn err sm" onclick="delUser('${u.id}','${esc(u.full_name)}')" title="حذف">🗑️</button></td></tr>`).join('') || '<tr><td colspan="7">لا يوجد مستخدمون بعد — اضغط إضافة معلم</td></tr>';
+  renderUsersTable();
   if ($('asFltT')) {
     const curT = $('asFltT').value, curS = $('asFltS').value, curG = $('asFltG').value;
     $('asFltT').innerHTML = '<option value="">كل المعلمين</option>' + _users.filter(u=>u.role==='teacher').map(u=>`<option value="${u.id}">${esc(u.full_name)}</option>`).join('');
@@ -1091,6 +1090,34 @@ async function loadUsersAndAssigns() {
     $('asFltT').value = curT; $('asFltS').value = curS; $('asFltG').value = curG;
   }
   renderAssigns();
+}
+
+function renderUsersTable() {
+  if (!$('usersBody')) return;
+  $('usersBody').innerHTML = _users.map((u, i) => {
+    let progHtml = '';
+    if (u.role === 'teacher') {
+      const myRows = (_tpRows || []).filter(r => r.teacher_id === u.id);
+      const asgCnt = (_assigns || []).filter(a => a.teacher_id === u.id).length;
+      if (!asgCnt && !myRows.length) {
+        progHtml = '<span class="badge gray">بدون إسنادات</span>';
+      } else if (!myRows.length) {
+        progHtml = `<span class="badge gray">⏳ ${asgCnt} فصل</span>`;
+      } else {
+        const avgPct = Math.round(myRows.reduce((s, r) => s + Number(r.pct || 0), 0) / myRows.length);
+        const doneCnt = myRows.filter(r => r.pct >= 100).length;
+        const cls = avgPct >= 100 ? 'ok' : (avgPct > 0 ? 'warn' : 'err');
+        const col = avgPct >= 100 ? '#16a34a' : (avgPct > 0 ? '#d97706' : '#dc2626');
+        const lbl = avgPct >= 100 ? `✅ مكتمل (${doneCnt}/${myRows.length})` : (avgPct > 0 ? `⏳ ${avgPct}% (${doneCnt}/${myRows.length})` : `🔴 لم يبدأ (0/${myRows.length})`);
+        progHtml = `<div style="min-width:130px"><span class="badge ${cls}">${lbl}</span><div style="height:5px;background:#e2e8f0;border-radius:99px;margin-top:4px;overflow:hidden"><div style="width:${avgPct}%;height:100%;background:${col}"></div></div></div>`;
+      }
+    } else if (u.role === 'control') {
+      progHtml = '<span class="badge info">🎯 عضو كنترول</span>';
+    } else {
+      progHtml = '<span class="badge warn">👁️ إشراف</span>';
+    }
+    return `<tr><td>${i+1}</td><td class="name">${esc(u.full_name)}</td><td>${esc(u.username)}</td><td><span class="badge ${u.role==='control'?'info':(u.role==='supervisor'?'warn':'gray')}">${u.role==='control'?'🎯 كنترول':(u.role==='supervisor'?'👁️ مشرف':'معلم')}</span></td><td>${progHtml}</td><td>${esc(u.phone||'—')}</td><td><label class="sw"><input type="checkbox" ${u.is_active?'checked':''} onchange="toggleUser('${u.id}',this)"><span></span></label></td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="openEditUserModal('${u.id}')" title="تعديل بيانات المعلم">✏️</button> <button class="btn ghost sm" onclick="impersonateTeacher('${u.id}')" title="دخول كمعلم إلى بوابة الرصد">📘 دخول</button> <button class="btn ghost sm" onclick="resetUserPw('${u.id}','${esc(u.full_name)}')" title="تغيير كلمة السر">🔑</button> <button class="btn ghost sm" onclick="openAssignModal('${u.id}')" title="إسناد مادة">➕</button> <button class="btn err sm" onclick="delUser('${u.id}','${esc(u.full_name)}')" title="حذف">🗑️</button></td></tr>`;
+  }).join('') || '<tr><td colspan="8">لا يوجد مستخدمون بعد — اضغط إضافة معلم</td></tr>';
 }
 
 function renderAssigns() {
@@ -1967,6 +1994,7 @@ async function loadTeacherProgress() {
       $('tpTeacher').value = cT; $('tpSub').value = cS; $('tpGrade').value = cG;
     }
     renderTeacherProgress();
+    renderUsersTable();
   } catch (e) { notify(e.message, 'error'); }
 }
 
