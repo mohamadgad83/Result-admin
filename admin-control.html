@@ -307,15 +307,18 @@ td.name{text-align:right;font-weight:700}
             <h3 style="margin:0;color:var(--pri)">📈 متابعة إنجاز رصد المعلمين</h3>
             <div style="font-size:12.5px;color:var(--muted)">نسبة إنجاز كل معلم في رصد درجات الفصول المسندة إليه للفترة المختارة</div>
           </div>
-          <div class="row">
+          <div class="row" style="gap:6px;flex-wrap:wrap">
             <select class="select" id="tpPeriod" onchange="loadTeacherProgress()"></select>
-            <select class="select" id="tpFilter" onchange="renderTeacherProgress()"><option value="">كل الحالات</option><option value="done">مكتمل (100%)</option><option value="partial">جزئي</option><option value="none">لم يبدأ (0%)</option></select>
+            <select class="select" id="tpTeacher" onchange="renderTeacherProgress()"><option value="">كل المعلمين</option></select>
+            <select class="select" id="tpSub" onchange="renderTeacherProgress()"><option value="">كل المواد</option></select>
+            <select class="select" id="tpGrade" onchange="renderTeacherProgress()"><option value="">كل الصفوف</option></select>
+            <select class="select" id="tpFilter" onchange="renderTeacherProgress()"><option value="">كل الحالات</option><option value="done">✅ مكتمل (100%)</option><option value="partial">⏳ جاري الرصد</option><option value="none">🔴 لم يبدأ (0%)</option></select>
             <button class="btn ghost sm" onclick="loadTeacherProgress()">🔄 تحديث</button>
             <button class="btn ghost sm" onclick="exportTeacherProgressExcel()">📤 تصدير Excel</button>
           </div>
         </div>
         <div class="kpis" id="tpKpis"></div>
-        <div class="tbl-wrap"><table><thead><tr><th>#</th><th>المعلم</th><th>المادة</th><th>الصف</th><th>الفصل</th><th>الطلاب المرصودون</th><th>نسبة الإنجاز</th><th>آخر تحديث</th></tr></thead><tbody id="tpBody"><tr><td colspan="8" style="color:var(--muted)">اضغط تحديث لعرض نسب الإنجاز</td></tr></tbody></table></div>
+        <div class="tbl-wrap"><table><thead><tr><th>#</th><th>المعلم</th><th>المادة</th><th>الصف</th><th>الفصل</th><th>الطلاب المرصودون</th><th>حالة الإنجاز</th><th>آخر تحديث</th><th class="admin-only">دخول</th></tr></thead><tbody id="tpBody"><tr><td colspan="9" style="color:var(--muted)">اضغط تحديث لعرض نسب الإنجاز</td></tr></tbody></table></div>
       </div>
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
@@ -1853,11 +1856,11 @@ function openImportTeachersModal() {
             const tid = uByUser.get(a.username);
             if (!tid) return;
             const k = `${tid}||${a.subject}||${a.grade}||${a.class_name}`;
-            if (!dedup.has(k)) dedup.set(k, { teacher_id: tid, subject: a.subject, grade: a.grade, class_name: a.class_name, is_active: true });
+            if (!dedup.has(k)) dedup.set(k, { teacher_id: tid, subject: a.subject, grade: a.grade, class_name: a.class_name, student_filter: '', is_active: true });
           });
           const asgRows = Array.from(dedup.values());
           if (asgRows.length) {
-            const { error: ae } = await SB.from('grading_assignments').upsert(asgRows, { onConflict: 'teacher_id,subject,grade,class_name' });
+            const { error: ae } = await SB.from('grading_assignments').upsert(asgRows, { onConflict: 'teacher_id,subject,grade,class_name,student_filter' });
             if (ae) throw ae;
             assignedCount = asgRows.length;
           }
@@ -1949,22 +1952,42 @@ async function loadTeacherProgress() {
     $('tpKpis').innerHTML = `
       <div class="kpi"><b>${_tpRows.length}</b><span>إجمالي الإسنادات</span></div>
       <div class="kpi"><b style="color:var(--ok)">${done}</b><span>مكتمل (100%)</span></div>
-      <div class="kpi"><b style="color:var(--warn)">${part}</b><span>رصد جزئي</span></div>
+      <div class="kpi"><b style="color:var(--warn)">${part}</b><span>جاري الرصد</span></div>
       <div class="kpi"><b style="color:var(--err)">${none}</b><span>لم يبدأ</span></div>
       <div class="kpi"><b style="color:var(--pri)">${avg}%</b><span>متوسط الإنجاز العام</span></div>
     `;
+    if ($('tpTeacher')) {
+      const cT = $('tpTeacher').value, cS = $('tpSub').value, cG = $('tpGrade').value;
+      const tNames = [...new Set(_tpRows.map(r => r.teacher_name))].sort();
+      const sNames = [...new Set(_tpRows.map(r => r.subject))].sort();
+      const gNames = [...new Set(_tpRows.map(r => r.grade))].sort();
+      $('tpTeacher').innerHTML = '<option value="">كل المعلمين</option>' + tNames.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+      $('tpSub').innerHTML = '<option value="">كل المواد</option>' + sNames.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+      $('tpGrade').innerHTML = '<option value="">كل الصفوف</option>' + gNames.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+      $('tpTeacher').value = cT; $('tpSub').value = cS; $('tpGrade').value = cG;
+    }
     renderTeacherProgress();
   } catch (e) { notify(e.message, 'error'); }
 }
 
 function renderTeacherProgress() {
   const flt = $('tpFilter')?.value || '';
-  const list = _tpRows.filter(r => !flt || (flt === 'done' && r.pct >= 100) || (flt === 'partial' && r.pct > 0 && r.pct < 100) || (flt === 'none' && r.pct === 0));
+  const fT = $('tpTeacher')?.value || '', fS = $('tpSub')?.value || '', fG = $('tpGrade')?.value || '';
+  const list = _tpRows.filter(r =>
+    (!fT || r.teacher_name === fT) &&
+    (!fS || r.subject === fS) &&
+    (!fG || r.grade === fG) &&
+    (!flt || (flt === 'done' && r.pct >= 100) || (flt === 'partial' && r.pct > 0 && r.pct < 100) || (flt === 'none' && r.pct === 0))
+  );
+  const isAdmin = st.role === 'admin';
   $('tpBody').innerHTML = list.map((r, i) => {
     const cls = r.pct >= 100 ? 'ok' : (r.pct > 0 ? 'warn' : 'err');
+    const stLbl = r.pct >= 100 ? '✅ مكتمل' : (r.pct > 0 ? '⏳ جاري الرصد' : '🔴 لم يبدأ');
+    const barCol = r.pct >= 100 ? '#16a34a' : (r.pct > 0 ? '#d97706' : '#dc2626');
     const upd = r.last_update ? new Date(r.last_update).toLocaleDateString('ar-EG') : '—';
-    return `<tr><td>${i+1}</td><td class="name">${esc(r.teacher_name)}</td><td>${esc(r.subject)}${r.student_filter ? ` <span class="badge info">${esc(filterLbl(r.student_filter))}</span>` : ''}</td><td>${esc(r.grade)}</td><td><b>${esc(r.class_name)}</b></td><td>${r.graded_students} / ${r.total_students}</td><td><span class="badge ${cls}">${r.pct}%</span></td><td style="font-size:12px;color:var(--muted)">${upd}</td></tr>`;
-  }).join('') || '<tr><td colspan="8">لا توجد إسنادات مطابقة</td></tr>';
+    const enterBtn = isAdmin && r.teacher_id ? `<td class="admin-only"><button class="btn ghost sm" onclick="impersonateTeacher('${r.teacher_id}')" title="دخول لبوابة المعلم">📘 دخول</button></td>` : (isAdmin ? '<td>—</td>' : '');
+    return `<tr><td>${i+1}</td><td class="name">${esc(r.teacher_name)}</td><td>${esc(r.subject)}${r.student_filter ? ` <span class="badge info">${esc(filterLbl(r.student_filter))}</span>` : ''}</td><td>${esc(r.grade)}</td><td><b>${esc(r.class_name)}</b></td><td>${r.graded_students} / ${r.total_students}</td><td style="min-width:130px"><span class="badge ${cls}">${stLbl} (${r.pct}%)</span><div style="height:5px;background:#e2e8f0;border-radius:99px;margin-top:4px;overflow:hidden"><div style="width:${r.pct}%;height:100%;background:${barCol}"></div></div></td><td style="font-size:12px;color:var(--muted)">${upd}</td>${enterBtn}</tr>`;
+  }).join('') || '<tr><td colspan="9">لا توجد إسنادات مطابقة</td></tr>';
 }
 
 function exportTeacherProgressExcel() {
