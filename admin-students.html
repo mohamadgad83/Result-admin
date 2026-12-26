@@ -60,11 +60,17 @@ tr.selected{background:#e7f5ea}
 
   <div class="search-bar">
     <input type="text" id="q" placeholder="🔍 بحث بالاسم/الكود/الرقم القومي" oninput="debouncedLoad()">
-    <select id="filterGrade" onchange="loadStudents()">
+    <select id="filterGrade" onchange="updateClassFilterOptions();currentPage=1;loadStudents()">
       <option value="">كل الصفوف</option>
     </select>
     <select id="filterClass" onchange="loadStudents()">
       <option value="">كل الفصول</option>
+    </select>
+    <select id="filterSystem" onchange="loadStudents()">
+      <option value="">كل الأنظمة</option>
+      <option value="نظامي">نظامي</option>
+      <option value="خدمات">خدمات</option>
+      <option value="منازل">منازل</option>
     </select>
     <select id="filterStream" onchange="loadStudents()">
       <option value="">كل التشعيبات</option>
@@ -135,10 +141,12 @@ function toggleNidMask() {
   loadStudents();
 })();
 
+let allClassMeta = [];
 async function populateGradeFilter() {
   const { data } = await SB.from('students').select('grade,class_name');
-  const grades = [...new Set((data || []).map(s => s.grade).filter(Boolean))].sort((a, b) => {
-    const order = ['الأول الثانوي', 'الثاني الثانوي', 'الثالث الثانوي'];
+  allClassMeta = data || [];
+  const grades = [...new Set(allClassMeta.map(s => s.grade).filter(Boolean))].sort((a, b) => {
+    const order = ['الأول', 'الثاني', 'الثالث', 'الأول الثانوي', 'الثاني الثانوي', 'الثالث الثانوي'];
     const ai = order.indexOf(a), bi = order.indexOf(b);
     if (ai === -1 && bi === -1) return a.localeCompare(b);
     if (ai === -1) return 1;
@@ -148,9 +156,16 @@ async function populateGradeFilter() {
   const sel = document.getElementById('filterGrade');
   sel.innerHTML = '<option value="">كل الصفوف</option>' +
     grades.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
-  const classes = [...new Set((data || []).map(s => s.class_name).filter(Boolean))].sort();
-  document.getElementById('filterClass').innerHTML = '<option value="">كل الفصول</option>' +
-    classes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  updateClassFilterOptions();
+}
+function updateClassFilterOptions() {
+  const g = document.getElementById('filterGrade').value;
+  const classes = [...new Set(allClassMeta.filter(s => !g || s.grade === g).map(s => s.class_name).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'ar', { numeric: true }));
+  const cSel = document.getElementById('filterClass');
+  const prev = cSel.value;
+  cSel.innerHTML = '<option value="">كل الفصول</option>' + classes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  if (classes.includes(prev)) cSel.value = prev;
 }
 
 let debounceTimer;
@@ -164,6 +179,9 @@ function buildQuery() {
   if (grade) q = q.eq('grade', grade);
   const cls = document.getElementById('filterClass').value;
   if (cls) q = q.eq('class_name', cls);
+  const sys = document.getElementById('filterSystem').value;
+  if (sys === 'نظامي') q = q.or('study_system.is.null,study_system.eq.نظامي');
+  else if (sys) q = q.eq('study_system', sys);
   const stream = document.getElementById('filterStream').value;
   if (stream) q = q.eq('stream', stream);
   const status = document.getElementById('filterStatus').value;
@@ -353,7 +371,9 @@ async function logAction(action, details, studentId = null, studentName = null) 
 function resetFilters() {
   document.getElementById('q').value = '';
   document.getElementById('filterGrade').value = '';
+  updateClassFilterOptions();
   document.getElementById('filterClass').value = '';
+  document.getElementById('filterSystem').value = '';
   document.getElementById('filterStream').value = '';
   document.getElementById('filterStatus').value = '';
   currentPage = 1;

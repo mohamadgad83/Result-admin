@@ -140,6 +140,7 @@ td.name{text-align:right;font-weight:700}
           <select class="select" id="ceTerm"><option value="T1">الترم الأول (T1)</option><option value="T2">الترم الثاني (T2)</option></select>
           <select class="select" id="ceGrade"><option value="">اختر الصف</option></select>
           <select class="select" id="ceClass"><option value="">كل الفصول (جميع طلاب الصف)</option></select>
+          <select class="select" id="ceSys" onchange="if(st.ce)fltCe()"><option value="">كل الأنظمة</option><option value="نظامي">نظامي</option><option value="خدمات">خدمات</option><option value="منازل">منازل</option></select>
           <select class="select" id="ceSubject"><option value="">اختر المادة</option></select>
           <label class="row" style="gap:6px;font-size:13px;background:#f8fafc;padding:6px 10px;border-radius:9px;border:1px solid var(--line);cursor:pointer"><input type="checkbox" id="ceSecret"> 🔒 وضع الرقم السري</label>
           <button class="btn sm" onclick="loadExamSheet()">📋 تحميل الكشف</button>
@@ -730,7 +731,7 @@ async function loadExamSheet() {
         }).join('') + `<td class="ce-ex"><b>${esc(s.exam_score || '—')}</b></td>`;
       }
       const txt = secMode ? String(s.secret||'') : `${s.name} ${s.code} ${s.seat_no} ${s.class_name}`.toLowerCase();
-      return `<tr data-i="${i}" data-sid="${s.id}" data-man="${isMan?1:0}" data-st="${calc.code}" data-txt="${esc(txt)}"><td>${i+1}</td>${idCols}${evCols}${exCols}<td class="ce-tot"><b>${calc.tot}</b></td><td class="ce-tier">${calc.tier||'—'}</td><td class="ce-st">${calc.badge}</td></tr>`;
+      return `<tr data-i="${i}" data-sid="${s.id}" data-man="${isMan?1:0}" data-sys="${esc(s.system||'نظامي')}" data-st="${calc.code}" data-txt="${esc(txt)}"><td>${i+1}</td>${idCols}${evCols}${exCols}<td class="ce-tot"><b>${calc.tot}</b></td><td class="ce-tier">${calc.tier||'—'}</td><td class="ce-st">${calc.badge}</td></tr>`;
     }).join('');
     const thId = secMode ? '<th>الرقم السري 🔒</th>' : '<th>الجلوس/الكود</th><th>اسم الطالب</th><th>الفصل</th>';
     const thEv = detFields.map(f => `<th style="font-size:11.5px;background:#f0fdfa">${esc(f.name)}<div style="font-size:10px;color:var(--muted)">(${f.avg_max})</div></th>`).join('') + `<th>التقييم (${data.eval_max})</th>`;
@@ -824,9 +825,9 @@ $('ceWrap').addEventListener('paste', e => {
 });
 
 function fltCe() {
-  const q = $('ceSearch').value.trim().toLowerCase(), f = $('ceFlt').value;
+  const q = $('ceSearch').value.trim().toLowerCase(), f = $('ceFlt').value, sys = $('ceSys')?.value || '';
   document.querySelectorAll('#ceTbl tbody tr').forEach(tr => {
-    let ok = !q || (tr.dataset.txt||'').includes(q);
+    let ok = (!q || (tr.dataset.txt||'').includes(q)) && (!sys || (tr.dataset.sys||'نظامي') === sys);
     if (ok && f === 'empty') ok = tr.dataset.st === 'empty';
     else if (ok && f === 'abs') ok = tr.dataset.st === 'abs';
     else if (ok && f === 'fail') ok = tr.dataset.st === 'fail' || tr.dataset.st === 'abs';
