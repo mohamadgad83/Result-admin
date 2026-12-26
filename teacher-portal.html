@@ -754,14 +754,112 @@ function showAnalytics() {
   modal('📊 تحليل أداء الفصل', `<table><thead><tr><th>الحقل</th><th>مرصود</th><th>المتوسط</th><th>أعلى</th><th>أقل</th><th>غياب</th><th>&lt;50%</th><th>فارغ</th></tr></thead><tbody>${rows}</tbody></table>`);
 }
 
-function printSheet() {
+async function printSheet() {
   const d = st.data;
   if (!d?.period?.closed) return notify('🔒 يجب أولاً الضغط على "حفظ وقفل الفصل" قبل الطباعة حتى لا تتغير الدرجات بعد الطباعة', 'warning', 5000);
-  const w = window.open('', '_blank', 'width=960,height=720');
+  const w = window.open('', '_blank', 'width=980,height=740');
   if (!w) return notify('اسمح بالنوافذ المنبثقة للطباعة', 'error');
+  w.document.write('<html dir="rtl" lang="ar"><body style="font-family:Tahoma;text-align:center;padding:40px">⏳ جاري تجهيز التقرير وبيانات الاعتماد...</body></html>');
+
+  let meta = { is_reopened: false, unlock_count: 0, last_unlock: null, edits: [] };
+  try {
+    const { data } = await SB.rpc('teacher_get_print_meta', {
+      p_token: st.token, p_period: st.period, p_subject: st.cur.subject, p_grade: st.cur.grade, p_class: st.cur.class_name
+    });
+    if (data?.ok) meta = data;
+  } catch (_) {}
+
   const showTot = d.show_total_col !== false;
   const rows = d.students.map((s, r) => `<tr><td>${r+1}</td><td>${esc(s.code)}</td><td style="text-align:right;font-weight:700">${esc(s.name)}</td>${d.fields.map((f,c)=>`<td>${esc(document.querySelector(`.g-in[data-r="${r}"][data-c="${c}"]`).value||'—')}</td>`).join('')}${showTot ? `<td><b>${esc(calcRowCtrlTotal(r))}</b></td>` : ''}</tr>`).join('');
-  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>كشف الدرجات</title><style>body{font-family:Tahoma;padding:16px;margin:0}h2{text-align:center;color:#0f766e;margin-top:8px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #334155;padding:5px;text-align:center}th{background:#0f766e;color:#fff}.np-bar{position:sticky;top:0;background:#f0fdfa;border:1.5px solid #0f766e;border-radius:10px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.pbtn{background:#0f766e;color:#fff;border:0;padding:9px 20px;border-radius:8px;font-weight:700;font-size:14px;cursor:pointer}.cbtn{background:#e2e8f0;color:#0f172a;border:0;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer}@media print{.np-bar{display:none}}</style></head><body><div class="np-bar"><b style="color:#0f766e">📄 معاينة كشف رصد الدرجات المعتمد قبل الطباعة</b><div style="display:flex;gap:8px"><button class="pbtn" onclick="window.print()">🖨️ طباعة التقرير الآن</button><button class="cbtn" onclick="window.close()">✕ إغلاق</button></div></div><h2>${esc(st.settings.school_name||'')} — ${esc(st.cur.subject)} (فصل ${esc(st.cur.class_name)})</h2><p style="text-align:center">المعلم: ${esc(st.user.name)} • الفترة: ${esc(d.period.name)} • <b style="color:#15803d">✅ كشف معتمد ومقفل (${new Date().toLocaleDateString('ar-EG')})</b></p><table><thead><tr><th>م</th><th>الكود</th><th>الاسم</th>${d.fields.map(f=>`<th>${esc(f.name)} (${fieldMax(f)})</th>`).join('')}${showTot ? `<th>الكنترول (${esc(d.subject_eval_max || 70)})</th>` : ''}</tr></thead><tbody>${rows}</tbody></table></body></html>`);
+  const nowStr = new Date().toLocaleDateString('ar-EG', { year:'numeric', month:'long', day:'numeric' });
+  const unlockDt = meta.last_unlock?.reviewed_at ? new Date(meta.last_unlock.reviewed_at).toLocaleString('ar-EG') : '—';
+
+  const declHtml = meta.is_reopened
+    ? `<div class="decl reopen">
+        <div class="decl-title">📝 إقرار اعتماد تعديلات الدرجات (بعد إعادة الفتح للمرة رقم ${meta.unlock_count})</div>
+        <p>أقر أنا المعلم / <b>${esc(st.user.name)}</b> بأنه قد تمت الموافقة على طلب إعادة فتح قفل الفصل <b>(${esc(st.cur.class_name)})</b> لمادة <b>${esc(st.cur.subject)}</b> بتاريخ <b>${esc(unlockDt)}</b> من قِبل <b>${esc(meta.last_unlock?.reviewed_by || 'إدارة المدرسة')}</b> (السبب: <i>${esc(meta.last_unlock?.reason || 'تصحيح درجات')}</i>) وذلك لإعادة الرصد وتصحيح بعض الدرجات، وقد قمت بإجراء التعديلات اللازمة وحفظها وإقفال الفصل مجدداً.</p>
+        <p>كما أقر بأن هذا الكشف يمثل النسخة النهائية المعتمدة بعد التعديل، وأن جميع التعديلات التي طرأت على الدرجات موضحة بالكامل (الدرجة قبل التعديل وبعده) في الملحق المرفق بهذا التقرير، وأتحمل كامل المسئولية الإدارية والقانونية عن صحة البيانات الواردة به.</p>
+      </div>`
+    : `<div class="decl">
+        <div class="decl-title">📝 إقرار اعتماد رصد الدرجات (النسخة الأصلية الأولى)</div>
+        <p>أقر أنا المعلم / <b>${esc(st.user.name)}</b> بأنني قمت بمراجعة ورصد جميع درجات طلاب الصف <b>${esc(st.cur.grade)}</b> فصل <b>${esc(st.cur.class_name)}</b> في مادة <b>${esc(st.cur.subject)}</b> عن <b>${esc(d.period.name)}</b> بدقة وأمانة، وأن الدرجات الواردة بهذا الكشف مطابقة تماماً لما تم رصده وحفظه وإقفاله على المنظومة الإلكترونية، وأتحمل كامل المسئولية عن صحتها، مع علمي بأن أي تعديل لاحق لا يتم إلا بطلب رسمي وموافقة إدارة المدرسة.</p>
+      </div>`;
+
+  const sigHtml = `<div class="sigs">
+    <div>توقيع المعلم المسئول<br><small>${esc(st.user.name)}</small><div class="line">.................................</div></div>
+    <div>مراجعة الكنترول / المشرف<br><small>&nbsp;</small><div class="line">.................................</div></div>
+    <div>يُعتمد / مدير المدرسة<br><small>&nbsp;</small><div class="line">.................................</div></div>
+  </div>`;
+
+  let addendumHtml = '';
+  if (meta.is_reopened) {
+    const edits = meta.edits || [];
+    const edRows = edits.length
+      ? edits.map((e, idx) => `<tr>
+          <td>${idx + 1}</td>
+          <td style="text-align:right;font-weight:700">${esc(e.student_name)}</td>
+          <td>${esc(e.field_name)}</td>
+          <td><span class="oldv">${esc(e.old_value || 'فارغ')}</span></td>
+          <td><span class="newv">${esc(e.new_value || 'فارغ')}</span></td>
+          <td>${esc(e.actor_name || st.user.name)}</td>
+          <td dir="ltr">${e.created_at ? new Date(e.created_at).toLocaleString('ar-EG') : ''}</td>
+        </tr>`).join('')
+      : `<tr><td colspan="7" style="padding:14px;color:#64748b">تمت الموافقة على إعادة الفتح دون تسجيل أي تغيير في القيم الرقمية للدرجات.</td></tr>`;
+
+    addendumHtml = `<div class="page-break"></div>
+      <div class="add-hdr">
+        <h2>📋 ملحق بيان التعديلات بعد إعادة فتح القفل (الفتح رقم ${meta.unlock_count})</h2>
+        <p>${esc(st.settings.school_name || '')} • المادة: <b>${esc(st.cur.subject)}</b> • الصف: <b>${esc(st.cur.grade)}</b> • الفصل: <b>${esc(st.cur.class_name)}</b> • الفترة: <b>${esc(d.period.name)}</b></p>
+        <p style="font-size:12px;color:#475569">تاريخ موافقة الفتح: <b>${esc(unlockDt)}</b> • المراجع: <b>${esc(meta.last_unlock?.reviewed_by || 'الإدارة')}</b> • سبب الفتح: <b>${esc(meta.last_unlock?.reason || '—')}</b></p>
+      </div>
+      <table>
+        <thead><tr><th>م</th><th>اسم الطالب</th><th>البند / الخانة</th><th>الدرجة قبل التعديل</th><th>الدرجة بعد التعديل</th><th>القائم بالتعديل</th><th>التاريخ والوقت</th></tr></thead>
+        <tbody>${edRows}</tbody>
+      </table>
+      <div class="decl reopen" style="margin-top:16px">
+        <div class="decl-title">✅ إقرار مطابقة ملحق التعديلات</div>
+        <p>أقر أنا المعلم / <b>${esc(st.user.name)}</b> بأن التعديلات المبينة في الجدول أعلاه هي كافة التعديلات التي أُجريت بعد إعادة فتح الفصل بتاريخ <b>${esc(unlockDt)}</b>، وقد تم حفظها وإقفال الفصل نهائياً.</p>
+      </div>
+      ${sigHtml}`;
+  }
+
+  w.document.open();
+  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>كشف الدرجات المعتمد</title><style>
+    body{font-family:Tahoma,Arial,sans-serif;padding:16px;margin:0;color:#0f172a}
+    @page{size:A4;margin:12mm}
+    h2{text-align:center;color:#0f766e;margin:6px 0}
+    table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+    th,td{border:1px solid #334155;padding:5px 6px;text-align:center}
+    th{background:#0f766e;color:#fff}
+    .np-bar{position:sticky;top:0;background:#f0fdfa;border:1.5px solid #0f766e;border-radius:10px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;z-index:9}
+    .pbtn{background:#0f766e;color:#fff;border:0;padding:9px 20px;border-radius:8px;font-weight:700;font-size:14px;cursor:pointer}
+    .cbtn{background:#e2e8f0;color:#0f172a;border:0;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer}
+    .ed-badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:700;background:${meta.is_reopened?'#fef3c7;color:#92400e;border:1px solid #f59e0b':'#dcfce7;color:#166534;border:1px solid #22c55e'}}
+    .decl{margin-top:16px;padding:12px 14px;border:1.5px solid #0f766e;border-radius:10px;background:#f8fafc;font-size:12.5px;line-height:1.85;text-align:justify}
+    .decl.reopen{border-color:#d97706;background:#fffbeb}
+    .decl-title{font-weight:800;color:#0f766e;margin-bottom:4px;font-size:13px}
+    .decl.reopen .decl-title{color:#b45309}
+    .decl p{margin:4px 0}
+    .sigs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:24px;text-align:center;font-weight:700;font-size:12.5px}
+    .sigs .line{margin-top:22px;color:#475569}
+    .page-break{page-break-before:always;break-before:page}
+    .add-hdr{text-align:center;border-bottom:2px solid #d97706;padding-bottom:8px;margin-bottom:10px}
+    .add-hdr h2{color:#b45309}
+    .oldv{color:#b91c1c;background:#fee2e2;padding:2px 7px;border-radius:5px;font-weight:700;text-decoration:line-through}
+    .newv{color:#15803d;background:#dcfce7;padding:2px 7px;border-radius:5px;font-weight:700}
+    @media print{.np-bar{display:none}}
+  </style></head><body>
+    <div class="np-bar">
+      <b style="color:#0f766e">📄 معاينة الكشف المعتمد والإقرار قبل الطباعة</b>
+      <div style="display:flex;gap:8px"><button class="pbtn" onclick="window.print()">🖨️ طباعة التقرير الآن</button><button class="cbtn" onclick="window.close()">✕ إغلاق</button></div>
+    </div>
+    <h2>${esc(st.settings.school_name||'')} — ${esc(st.cur.subject)} (فصل ${esc(st.cur.class_name)})</h2>
+    <p style="text-align:center;font-size:12.5px">المعلم: <b>${esc(st.user.name)}</b> • الصف: <b>${esc(st.cur.grade)}</b> • الفترة: <b>${esc(d.period.name)}</b> • تاريخ الطباعة: <b>${esc(nowStr)}</b><br><span class="ed-badge">${meta.is_reopened ? `🔄 نسخة معدّلة بعد إعادة الفتح (المرة رقم ${meta.unlock_count})` : '✅ نسخة أصلية معتمدة (الطبعة الأولى)'}</span></p>
+    <table><thead><tr><th>م</th><th>الكود</th><th>الاسم</th>${d.fields.map(f=>`<th>${esc(f.name)} (${fieldMax(f)})</th>`).join('')}${showTot ? `<th>الكنترول (${esc(d.subject_eval_max || 70)})</th>` : ''}</tr></thead><tbody>${rows}</tbody></table>
+    ${declHtml}
+    ${sigHtml}
+    ${addendumHtml}
+  </body></html>`);
   w.document.close();
 }
 
