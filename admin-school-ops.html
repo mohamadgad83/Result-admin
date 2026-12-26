@@ -69,7 +69,10 @@ td.name{text-align:right;font-weight:700}
           <div style="font-size:12.5px;color:var(--muted)">اختر التاريخ والفصل لتسجيل الغياب بضغطة واحدة، مع حساب تلقائي لأيام الغياب المتراكمة وإصدار إنذار رسمي أو رسالة واتساب لولي الأمر</div>
         </div>
         <div class="row">
+          <button class="btn ghost sm" onclick="downloadAttendanceTemplate()">📄 نموذج فارغ</button>
           <button class="btn ghost sm" onclick="exportAttendanceExcel()">📤 تصدير سجل الغياب Excel</button>
+          <button class="btn ghost sm" onclick="$('impAttFile').click()">📥 استيراد غياب Excel</button>
+          <input type="file" id="impAttFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="importAttendanceExcel(this)">
           <button class="btn ok sm" onclick="saveDailyAttendance()">💾 حفظ غياب اليوم</button>
         </div>
       </div>
@@ -100,7 +103,10 @@ td.name{text-align:right;font-weight:700}
         </div>
         <div class="row">
           <button class="btn ghost sm" onclick="loadTabletHub()">🔄 تحديث</button>
+          <button class="btn ghost sm" onclick="downloadTabletTemplate()">📄 نموذج فارغ</button>
           <button class="btn ok sm" onclick="exportTabletExcel()">📤 تصدير Excel</button>
+          <button class="btn warn sm" onclick="$('impTabFile').click()">📥 استيراد Excel</button>
+          <input type="file" id="impTabFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="importTabletExcel(this)">
         </div>
       </div>
       <div class="kpis" id="tabKpis"></div>
@@ -282,6 +288,47 @@ async function exportAttendanceExcel() {
   notify('تم تصدير سجل الغياب ✓', 'success');
 }
 
+function downloadAttendanceTemplate() {
+  const cls = $('attClass').value, dt = $('attDate').value || new Date().toISOString().slice(0, 10);
+  const studs = cls ? allStudents.filter(s => s.class_name === cls) : allStudents.slice(0, 5);
+  const rows = studs.length
+    ? studs.map(s => [dt, s.student_code, s.full_name, s.class_name || '', ''])
+    : [[dt, '1001', 'مثال طالب', '1/1', 'غائب']];
+  Excel.download([['التاريخ', 'الكود', 'اسم الطالب', 'الفصل', 'الحالة (حاضر/غائب/بعذر/متأخر)'], ...rows], `نموذج_الغياب_${cls || 'عام'}.xlsx`, 'الغياب');
+  notify('تم تنزيل نموذج الغياب ✓', 'success');
+}
+
+async function importAttendanceExcel(input) {
+  const f = input.files?.[0]; input.value = ''; if (!f) return;
+  try {
+    const raw = await Excel.read(f);
+    const byCode = new Map(allStudents.map(s => [String(s.student_code || '').trim(), s.id]));
+    const defDt = $('attDate').value || new Date().toISOString().slice(0, 10);
+    const pick = (r, ks) => { for (const k of ks) if (r[k] !== undefined && String(r[k]).trim() !== '') return String(r[k]).trim(); return ''; };
+    const toUpsert = [], toDelete = [];
+    raw.forEach(r => {
+      const code = pick(r, ['الكود', 'كود الطالب', 'student_code']);
+      const sid = byCode.get(code); if (!sid) return;
+      const dt = pick(r, ['التاريخ', 'att_date', 'date']) || defDt;
+      const stRaw = pick(r, ['الحالة (حاضر/غائب/بعذر/متأخر)', 'الحالة', 'status']);
+      if (!stRaw) return;
+      if (/حاضر|present/i.test(stRaw)) toDelete.push({ sid, dt });
+      else {
+        const status = /بعذر|excused/i.test(stRaw) ? 'excused' : (/متأخر|late/i.test(stRaw) ? 'late' : 'absent');
+        toUpsert.push({ student_id: sid, att_date: dt, status, recorded_by: 'admin' });
+      }
+    });
+    if (!toUpsert.length && !toDelete.length) return notify('لم يتم مطابقة أي صف في الملف', 'warning');
+    for (const d of toDelete) await SB.from('attendance_records').delete().eq('att_date', d.dt).eq('student_id', d.sid);
+    if (toUpsert.length) {
+      const { error } = await SB.from('attendance_records').upsert(toUpsert, { onConflict: 'student_id,att_date' });
+      if (error) throw error;
+    }
+    notify(`✅ تم استيراد ${toUpsert.length + toDelete.length} سجل حضور/غياب`, 'success');
+    if ($('attClass').value) loadAttendanceClass();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
 // ===== 2) مركز التابلت و Sprix =====
 async function loadTabletHub() {
   try {
@@ -331,6 +378,42 @@ function exportTabletExcel() {
   const hdr = ['كود الطالب', 'اسم الطالب', 'الفصل', 'IMEI', 'السيريال S/N', 'مستخدم Sprix', 'كلمة سر Sprix', 'موبايل ولي الأمر'];
   Excel.download([hdr, ...tabletRows.map(s => [s.student_code, s.full_name, s.class_name, s.imei, s.serial, s.sprix_user, s.sprix_pass, s.parent_phone])], `منظومة_التابلت_Sprix_${new Date().toISOString().slice(0,10)}.xlsx`, 'التابلت');
   notify('تم تصدير شيت التابلت وSprix ✓', 'success');
+}
+
+function downloadTabletTemplate() {
+  const hdr = ['كود الطالب', 'اسم الطالب', 'الفصل', 'IMEI', 'السيريال S/N', 'مستخدم Sprix', 'كلمة سر Sprix'];
+  const rows = (tabletRows.length ? tabletRows.slice(0, 10) : allStudents.slice(0, 10)).map(s => [s.student_code, s.full_name, s.class_name || '', '', '', '', '']);
+  Excel.download([hdr, ...rows], 'نموذج_التابلت_Sprix.xlsx', 'التابلت');
+  notify('تم تنزيل نموذج التابلت وSprix ✓', 'success');
+}
+
+async function importTabletExcel(input) {
+  const f = input.files?.[0]; input.value = ''; if (!f) return;
+  try {
+    const raw = await Excel.read(f);
+    const { data: dfs, error: dfErr } = await SB.from('dynamic_fields').select('id,name,field_name');
+    if (dfErr) throw dfErr;
+    const findFid = pat => (dfs || []).find(d => pat.test(d.name || d.field_name || ''))?.id || null;
+    const fImei = findFid(/IEMI|IMEI/i), fSn = findFid(/S\/N|سيريال/i), fSu = findFid(/مستخدم_Sprix|sprix.*user/i), fSp = findFid(/السر_Sprix|sprix.*pass/i);
+    if (!fImei && !fSn && !fSu && !fSp) return notify('لم يتم العثور على حقول التابلت/Sprix في الحقول الديناميكية', 'warning');
+    const byCode = new Map((tabletRows.length ? tabletRows : allStudents).map(s => [String(s.student_code || '').trim(), s.id]));
+    const pick = (r, ks) => { for (const k of ks) if (r[k] !== undefined && String(r[k]).trim() !== '') return String(r[k]).trim(); return ''; };
+    const upserts = [];
+    raw.forEach(r => {
+      const sid = byCode.get(pick(r, ['كود الطالب', 'الكود', 'student_code']));
+      if (!sid) return;
+      const add = (fid, val) => { if (fid && val !== '') upserts.push({ student_id: sid, field_id: fid, value: val }); };
+      add(fImei, pick(r, ['IMEI', 'IEMI']));
+      add(fSn, pick(r, ['السيريال S/N', 'S/N', 'السيريال']));
+      add(fSu, pick(r, ['مستخدم Sprix', 'sprix_user']));
+      add(fSp, pick(r, ['كلمة سر Sprix', 'sprix_pass']));
+    });
+    if (!upserts.length) return notify('لم يتم مطابقة أي بيانات تابلت في الملف', 'warning');
+    const { error } = await SB.from('student_dynamic_responses').upsert(upserts, { onConflict: 'student_id,field_id' });
+    if (error) throw error;
+    notify(`✅ تم استيراد ${upserts.length} حقل تابلت/Sprix بنجاح`, 'success');
+    loadTabletHub();
+  } catch (e) { notify(e.message, 'error'); }
 }
 
 // ===== 4) طلبات الشهادات والتظلمات =====

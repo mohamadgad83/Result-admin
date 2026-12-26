@@ -111,11 +111,11 @@ td.name{text-align:right;font-weight:700}
   <main class="wrap">
     <nav class="tabs" id="navTabs">
       <button class="tab active" data-tab="exam">🎯 رصد الكنترول</button>
-      <button class="tab" data-tab="results">⚖️ النتائج وإعلانها</button>
-      <button class="tab" data-tab="analytics">🏆 الأوائل والإحصائيات</button>
-      <button class="tab admin-only" data-tab="teachers">👨‍🏫 المعلمون والإسنادات</button>
-      <button class="tab admin-only" data-tab="schema">🎛️ الأعمدة والفترات والمواد</button>
-      <button class="tab admin-only" data-tab="audit">🕒 سجل التعديلات</button>
+      <button class="tab" data-tab="results">🏆 النتائج والشهادات</button>
+      <button class="tab" data-tab="second">⚖️ الدور الثاني والرأفة</button>
+      <button class="tab admin-only" data-tab="teachers">👨‍🏫 المعلمون والإسناد</button>
+      <button class="tab admin-only" data-tab="schema">⚙️ الإعدادات والبوابة</button>
+      <button class="tab" data-tab="analytics">📊 الإحصائيات والتدقيق</button>
     </nav>
 
     <!-- 1. رصد الكنترول -->
@@ -131,6 +131,7 @@ td.name{text-align:right;font-weight:700}
             <button class="btn ghost sm" onclick="exportStudentsMetaExcel()">📤 شيت الطلاب والفصول والجلوس</button>
             <button class="btn ghost sm" onclick="openImportStudentsMetaModal()">📥 استيراد شيت الطلاب والجلوس</button>
             <button class="btn sm ghost" onclick="openBulkAssignClassModal()">📋 لصق فصول/ديانة سريع</button>
+            <button class="btn ghost sm hidden" id="ceTplBtn" onclick="downloadExamSheetTemplate()">📄 نموذج فارغ للكشف</button>
             <button class="btn ghost sm hidden" id="ceExpBtn" onclick="exportExamSheetExcel()">📤 تصدير كشف المادة</button>
             <button class="btn ghost sm hidden" id="ceImpBtn" onclick="openImportExamSheetModal()">📥 استيراد كشف المادة</button>
             <button class="btn ok sm hidden" id="ceSaveBtn" onclick="saveExamSheet()">💾 حفظ درجات الاختبار</button>
@@ -160,7 +161,7 @@ td.name{text-align:right;font-weight:700}
       </div>
     </section>
 
-    <!-- 2. النتائج وشروط النجاح وإعلانها للطلاب -->
+    <!-- 2. النتائج والشهادات وإعلانها للطلاب -->
     <section id="tab-results" class="hidden">
       <div class="card admin-only">
         <div class="row" style="justify-content:space-between;align-items:center">
@@ -175,46 +176,12 @@ td.name{text-align:right;font-weight:700}
 
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
-          <h3 style="margin:0;color:var(--pri)">⚖️ شروط النجاح المرنة وتصدير الشهادات</h3>
+          <h3 style="margin:0;color:var(--pri)">🏆 الشهادات وتصدير النتيجة الرسمية</h3>
           <div class="row">
             <select class="select" id="resGrade"><option value="">كل الصفوف</option></select>
-            <button class="btn warn sm admin-only" onclick="openGraceMarksModal()">⚖️ محرك الرأفة الذكية</button>
             <button class="btn ok sm" onclick="printBatchCerts()">🖨️ طباعة الشهادات الجماعية</button>
             <button class="btn ghost sm" onclick="exportOfficialExcel()">📎 تصدير Excel للنتيجة الرسمية</button>
-            <button class="btn ghost sm admin-only" onclick="downloadFullBackupExcel()">🛡️ نسخة احتياطية شاملة</button>
-            <button class="btn err sm admin-only" onclick="openYearRolloverModal()">🔄 ترحيل العام الدراسي</button>
           </div>
-        </div>
-        <div class="grid2 admin-only">
-          <div class="field"><label>فترة تقييمات الترم الأول (70)</label><select class="select" id="sT1P"></select></div>
-          <div class="field"><label>فترة تقييمات الترم الثاني (70)</label><select class="select" id="sT2P"></select></div>
-          <div class="field"><label>الحد الأدنى للنجاح الكلي (%)</label><input class="input" type="number" id="sMinTot" value="50"></div>
-          <div class="field"><label>شرط الورقة الامتحانية (% — 0 للتعطيل)</label><input class="input" type="number" id="sMinEx" value="30"></div>
-          <div class="field"><label>نظام احتساب النتيجة</label>
-            <select class="select" id="sMode"><option value="t1">الترم الأول فقط</option><option value="t2">الترم الثاني فقط</option><option value="avg">متوسط الترمين (ت1+ت2)÷2</option><option value="sum">مجموع الترمين</option></select>
-          </div>
-          <div class="field"><label>معامل قسمة مجموع الأسابيع (12 أسبوع: 180/180/120)</label>
-            <div class="row" style="gap:6px"><input class="input" type="number" id="sDiv" value="12" style="flex:1"><button type="button" class="btn ghost sm" onclick="syncWeeksMaxes()" title="تحديث النهاية العظمى لكل أعمدة مجموع الأسابيع تلقائياً">🔄 تحديث العظمى</button></div>
-          </div>
-          <div class="field"><label>سياسة إدخال المعلم (متوسط / مجموع)</label>
-            <select class="select" id="sEntryPol">
-              <option value="teacher_choice">يختار المعلم (متوسط أو مجموع)</option>
-              <option value="avg_only">إلزام المعلم بالمتوسط فقط</option>
-              <option value="sum_only">إلزام المعلم بمجموع الأسابيع فقط</option>
-            </select>
-          </div>
-          <div class="field"><label>عرض التقييمات داخل شيت الكنترول</label>
-            <select class="select" id="sCtrlEvalDisp">
-              <option value="total_only">إجمالي التقييم فقط (مختصر)</option>
-              <option value="detailed_fields">إظهار كل عمود مفرداً + الإجمالي</option>
-            </select>
-          </div>
-          <div class="field"><label>معامل قسمة التقييم عند ترحيله للكنترول (1 = بدون قسمة)</label><input class="input" type="number" step="0.01" min="0.01" id="sCtrlEvalDiv" value="1"></div>
-          <div class="field"><label>القاعدة المرجعية لإجمالي التقييم (افتراضي 70)</label><input class="input" type="number" step="1" min="1" id="sCtrlBaseMax" value="70"></div>
-        </div>
-        <div class="row admin-only" style="margin-top:6px;flex-wrap:wrap;gap:14px">
-          <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sReqT2"> اشتراط حضور اختبار الترم الثاني</label>
-          <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sTeacherShowTot" checked> إظهار عمود "المحول للكنترول" في صفحة المعلم</label>
         </div>
         <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px" class="admin-only">
           <b style="font-size:13px;color:var(--pri)">🎛️ التحكم في الأعمدة الظاهرة في شهادة نتيجة الطالب:</b>
@@ -225,10 +192,27 @@ td.name{text-align:right;font-weight:700}
             <label class="row" style="gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="rShowTier" checked> إظهار التقدير (ممتاز/جيد...)</label>
             <label class="row" style="gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="rShowStatus" checked> إظهار الحالة (ناجح/دور ثانٍ)</label>
           </div>
+          <div class="row" style="margin-top:10px">
+            <span class="spacer"></span>
+            <button class="btn" onclick="saveCtrlRules()">💾 حفظ إعدادات عرض الشهادة</button>
+          </div>
         </div>
-        <div class="row admin-only" style="margin-top:10px">
-          <span class="spacer"></span>
-          <button class="btn" onclick="saveCtrlRules()">💾 حفظ قواعد الرصد ونتيجة الطالب</button>
+      </div>
+    </section>
+
+    <!-- 3. الدور الثاني والرأفة وترحيل العام -->
+    <section id="tab-second" class="hidden">
+      <div class="card admin-only">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">⚖️ محرك الرأفة الذكية وترحيل العام الدراسي</h3>
+            <div style="font-size:12.5px;color:var(--muted)">أدوات معالجة طلاب الحافة، النسخ الاحتياطي الشامل، وترحيل الطلاب للعام الجديد</div>
+          </div>
+          <div class="row">
+            <button class="btn warn sm" onclick="openGraceMarksModal()">⚖️ محرك الرأفة الذكية</button>
+            <button class="btn ghost sm" onclick="downloadFullBackupExcel()">🛡️ نسخة احتياطية شاملة</button>
+            <button class="btn err sm" onclick="openYearRolloverModal()">🔄 ترحيل العام الدراسي</button>
+          </div>
         </div>
       </div>
 
@@ -295,6 +279,19 @@ td.name{text-align:right;font-weight:700}
       </div>
       <div class="card"><h4 style="margin:0 0 10px;color:var(--pri)">⚠️ طلاب الدور الثاني / المتعثرون</h4><div class="tbl-wrap"><table><thead><tr><th>#</th><th>الكود</th><th>الطالب</th><th>الفصل</th><th>النظام/القيد</th><th>مواد الدور الثاني والسبب</th><th>النتيجة بعد الدورين</th></tr></thead><tbody id="anRisk"></tbody></table></div></div>
       <div class="card"><h4 style="margin:0 0 10px;color:var(--warn)">🔎 كاشف مؤشرات الجودة والانحرافات (الكنترول الذكي)</h4><div id="anAlerts" style="font-size:13px;color:var(--muted)">اضغط «حساب التقارير» لتحليل الفصول والمواد وطلاب الحافة</div></div>
+      <div class="card admin-only">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h3 style="margin:0;color:var(--pri)">🕒 سجل تدقيق التعديلات</h3>
+          <div class="row">
+            <select class="select" id="audPeriod" onchange="loadAudit()"><option value="">كل الفترات</option></select>
+            <select class="select" id="audSub" onchange="loadAudit()"><option value="">كل المواد</option></select>
+            <input class="input" id="audQ" placeholder="🔍 معلم / طالب / فصل" style="min-width:180px" onkeydown="if(event.key==='Enter')loadAudit()">
+            <button class="btn sm" onclick="loadAudit()">🔍 بحث</button>
+            <button class="btn ghost sm" onclick="exportAuditExcel()">📤 Excel</button>
+          </div>
+        </div>
+        <div class="tbl-wrap"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>الفترة</th><th>المادة</th><th>الفصل</th><th>الطالب</th><th>الخانة</th><th>القديمة</th><th>الجديدة</th></tr></thead><tbody id="auditBody"></tbody></table></div>
+      </div>
     </section>
 
     <!-- 4. المعلمون وأعضاء الكنترول والإسنادات -->
@@ -309,6 +306,8 @@ td.name{text-align:right;font-weight:700}
             <button class="btn warn sm" onclick="openImportTeachersModal()">📥 استيراد معلمين (Excel)</button>
             <button class="btn ghost sm" onclick="printTeacherCards()">🪪 بطاقات دخول المعلمين (QR)</button>
             <button class="btn ok sm" onclick="openAssignModal('')">📚 إسناد مادة لفصول</button>
+            <button class="btn ghost sm" onclick="downloadAssignsTemplate()">📄 نموذج الإسنادات</button>
+            <button class="btn ghost sm" onclick="exportAssignsExcel()">📤 تصدير الإسنادات</button>
             <button class="btn ghost sm" onclick="openImportAssignsModal()">📥 استيراد إسنادات (Excel)</button>
           </div>
         </div>
@@ -348,13 +347,19 @@ td.name{text-align:right;font-weight:700}
       </div>
     </section>
 
-    <!-- 5. إدارة الأعمدة والفترات والمواد (بدون SQL!) -->
+    <!-- 5. الإعدادات والبوابة والفترات والمواد (بدون SQL!) -->
     <section id="tab-schema" class="hidden admin-only">
       <div class="grid2">
         <div class="card">
           <div class="row" style="justify-content:space-between;margin-bottom:10px">
             <h3 style="margin:0;color:var(--pri)">📅 فترات الرصد وأعمدة التقييم الديناميكية</h3>
-            <button class="btn sm" onclick="openAddPeriodModal()">➕ إضافة فترة</button>
+            <div class="row" style="gap:6px">
+              <button class="btn sm" onclick="openAddPeriodModal()">➕ إضافة فترة</button>
+              <button class="btn ghost sm" onclick="downloadPeriodsTemplate()">📄 نموذج</button>
+              <button class="btn ghost sm" onclick="exportPeriodsExcel()">📤 تصدير</button>
+              <button class="btn ghost sm" onclick="$('impPeriodsFile').click()">📥 استيراد</button>
+              <input type="file" id="impPeriodsFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="importPeriodsExcel(this)">
+            </div>
           </div>
           <div class="tbl-wrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>مفعّلة</th><th>مغلقة</th><th>إدارة</th></tr></thead><tbody id="periodsBody"></tbody></table></div>
           <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
@@ -391,10 +396,57 @@ td.name{text-align:right;font-weight:700}
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:10px">
           <div>
+            <h3 style="margin:0;color:var(--pri)">⚖️ قواعد الكنترول وشروط النجاح وسياسة الرصد</h3>
+            <div style="font-size:12.5px;color:var(--muted)">تتحكم في فترات التقييم، نسب النجاح، نظام احتساب النتيجة، وسياسة إدخال المعلمين</div>
+          </div>
+          <button class="btn ok sm" onclick="saveCtrlRules()">💾 حفظ قواعد الكنترول</button>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>فترة تقييمات الترم الأول (70)</label><select class="select" id="sT1P"></select></div>
+          <div class="field"><label>فترة تقييمات الترم الثاني (70)</label><select class="select" id="sT2P"></select></div>
+          <div class="field"><label>الحد الأدنى للنجاح الكلي (%)</label><input class="input" type="number" id="sMinTot" value="50"></div>
+          <div class="field"><label>شرط الورقة الامتحانية (% — 0 للتعطيل)</label><input class="input" type="number" id="sMinEx" value="30"></div>
+          <div class="field"><label>نظام احتساب النتيجة</label>
+            <select class="select" id="sMode"><option value="t1">الترم الأول فقط</option><option value="t2">الترم الثاني فقط</option><option value="avg">متوسط الترمين (ت1+ت2)÷2</option><option value="sum">مجموع الترمين</option></select>
+          </div>
+          <div class="field"><label>معامل قسمة مجموع الأسابيع (12 أسبوع: 180/180/120)</label>
+            <div class="row" style="gap:6px"><input class="input" type="number" id="sDiv" value="12" style="flex:1"><button type="button" class="btn ghost sm" onclick="syncWeeksMaxes()" title="تحديث النهاية العظمى لكل أعمدة مجموع الأسابيع تلقائياً">🔄 تحديث العظمى</button></div>
+          </div>
+          <div class="field"><label>سياسة إدخال المعلم (متوسط / مجموع)</label>
+            <select class="select" id="sEntryPol">
+              <option value="teacher_choice">يختار المعلم (متوسط أو مجموع)</option>
+              <option value="avg_only">إلزام المعلم بالمتوسط فقط</option>
+              <option value="sum_only">إلزام المعلم بمجموع الأسابيع فقط</option>
+            </select>
+          </div>
+          <div class="field"><label>عرض التقييمات داخل شيت الكنترول</label>
+            <select class="select" id="sCtrlEvalDisp">
+              <option value="total_only">إجمالي التقييم فقط (مختصر)</option>
+              <option value="detailed_fields">إظهار كل عمود مفرداً + الإجمالي</option>
+            </select>
+          </div>
+          <div class="field"><label>معامل قسمة التقييم عند ترحيله للكنترول (1 = بدون قسمة)</label><input class="input" type="number" step="0.01" min="0.01" id="sCtrlEvalDiv" value="1"></div>
+          <div class="field"><label>القاعدة المرجعية لإجمالي التقييم (افتراضي 70)</label><input class="input" type="number" step="1" min="1" id="sCtrlBaseMax" value="70"></div>
+        </div>
+        <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:14px">
+          <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sReqT2"> اشتراط حضور اختبار الترم الثاني</label>
+          <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sTeacherShowTot" checked> إظهار عمود "المحول للكنترول" في صفحة المعلم</label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
             <h3 style="margin:0;color:var(--pri)">📖 إدارة المواد وأعمدة الامتحان الديناميكية (إضافة أي عمود بدون SQL!)</h3>
             <div style="font-size:12.5px;color:var(--muted)">أضف أو عدّل أي مادة، وأضف لها أي أعمدة امتحان تريدها (موضوعي، مقالي، عملي، شفوي، مشروع...) وحدد نسبة نجاحها وهل تضاف للمجموع</div>
           </div>
-          <button class="btn sm" onclick="openSubjectModal(null)">➕ إضافة مادة جديدة</button>
+          <div class="row" style="gap:6px">
+            <button class="btn sm" onclick="openSubjectModal(null)">➕ إضافة مادة جديدة</button>
+            <button class="btn ghost sm" onclick="downloadSubjectsTemplate()">📄 نموذج فارغ</button>
+            <button class="btn ghost sm" onclick="exportSubjectsExcel()">📤 تصدير Excel</button>
+            <button class="btn ghost sm" onclick="$('impSubjectsFile').click()">📥 استيراد Excel</button>
+            <input type="file" id="impSubjectsFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="importSubjectsExcel(this)">
+          </div>
         </div>
         <div class="tbl-wrap"><table><thead><tr><th>الصف</th><th>المادة</th><th>التقييم</th><th>أعمدة الامتحان النظري (ديناميكية)</th><th>النجاح %</th><th>للمجموع</th><th>إدارة</th></tr></thead><tbody id="subsBody"></tbody></table></div>
       </div>
@@ -443,23 +495,6 @@ td.name{text-align:right;font-weight:700}
             <button class="btn ok sm" onclick="openEvalExcelModal()">📊 تصدير / استيراد التقييمات (مادة أو كل المواد)</button>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- 6. سجل التعديلات -->
-    <section id="tab-audit" class="hidden admin-only">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:10px">
-          <h3 style="margin:0;color:var(--pri)">🕒 سجل تدقيق التعديلات</h3>
-          <div class="row">
-            <select class="select" id="audPeriod" onchange="loadAudit()"><option value="">كل الفترات</option></select>
-            <select class="select" id="audSub" onchange="loadAudit()"><option value="">كل المواد</option></select>
-            <input class="input" id="audQ" placeholder="🔍 معلم / طالب / فصل" style="min-width:180px" onkeydown="if(event.key==='Enter')loadAudit()">
-            <button class="btn sm" onclick="loadAudit()">🔍 بحث</button>
-            <button class="btn ghost sm" onclick="exportAuditExcel()">📤 Excel</button>
-          </div>
-        </div>
-        <div class="tbl-wrap"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>الفترة</th><th>المادة</th><th>الفصل</th><th>الطالب</th><th>الخانة</th><th>القديمة</th><th>الجديدة</th></tr></thead><tbody id="auditBody"></tbody></table></div>
       </div>
     </section>
   </main>
@@ -512,10 +547,9 @@ $('navTabs').onclick = e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   const tab = b.dataset.tab;
   document.querySelectorAll('#navTabs .tab').forEach(x => x.classList.toggle('active', x === b));
-  ['exam','results','analytics','teachers','schema','audit'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
+  ['exam','results','second','teachers','schema','analytics'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
   if (tab === 'teachers') { loadUsersAndAssigns(); loadTeacherProgress(); }
-  if (tab === 'audit') loadAudit();
-  if (tab === 'analytics') { loadDemographics(); if (!st.computed) computeAnalytics(); }
+  if (tab === 'analytics') { loadDemographics(); loadAudit(); if (!st.computed) computeAnalytics(); }
 };
 
 // ===== المصادقة (مدير Supabase أو عضو كنترول) =====
@@ -699,6 +733,7 @@ async function loadExamSheet() {
     if (secMode) data.students = data.students.slice().sort((a,b) => (Number(a.secret)||999999) - (Number(b.secret)||999999));
     data.secMode = secMode; st.ce = data;
     $('ceSaveBtn').classList.remove('hidden'); $('ceTools').classList.remove('hidden');
+    if ($('ceTplBtn')) $('ceTplBtn').classList.remove('hidden');
     if ($('ceExpBtn')) $('ceExpBtn').classList.remove('hidden');
     if ($('ceImpBtn')) $('ceImpBtn').classList.remove('hidden');
     const comps = Array.isArray(data.exam_components) && data.exam_components.length ? data.exam_components : [{ key: 'obj', label: 'تحريري', max: data.exam_max }];
@@ -2507,6 +2542,122 @@ async function openYearRolloverModal() {
         { text: 'إلغاء', cls: 'ghost' }
       ]
     );
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+// ===== نماذج واستيراد وتصدير الجداول (Excel) =====
+function downloadExamSheetTemplate() {
+  if (!st.ce) return notify('حمّل كشف المادة أولاً', 'warning');
+  const d = st.ce;
+  const comps = Array.isArray(d.exam_components) && d.exam_components.length ? d.exam_components : [{ key: 'obj', label: 'تحريري', max: d.exam_max }];
+  const headers = ['كود الطالب', 'رقم الجلوس', 'الرقم السري', 'اسم الطالب', 'الفصل', ...comps.map(c => c.label), `النظري (${d.exam_max})`];
+  const rows = d.students.map(s => [s.code, s.seat_no, s.secret, s.name, s.class_name, ...comps.map(() => ''), '']);
+  Excel.download([headers, ...rows], `نموذج_كشف_${d.subject}_${d.grade}_${d.term}.xlsx`, 'نموذج_الرصد');
+  notify('تم تنزيل نموذج كشف المادة فارغاً ✓', 'success');
+}
+
+function downloadAssignsTemplate() {
+  Excel.download([
+    ['اسم المستخدم', 'المادة', 'الصف', 'الفصل', 'تخصيص الطلاب'],
+    ['teacher1', 'اللغة العربية', (st.boot?.grades_list || ['الأول'])[0], '1/1, 2/1', ''],
+    ['fr1', 'اللغة الثانية', (st.boot?.grades_list || ['الأول'])[0], '1/1', 'fr']
+  ], 'نموذج_الإسنادات_فارغ.xlsx', 'الإسنادات');
+  notify('تم تنزيل نموذج الإسنادات ✓', 'success');
+}
+
+function exportAssignsExcel() {
+  const uMap = Object.fromEntries(_users.map(u => [u.id, u]));
+  const hdr = ['اسم المستخدم', 'اسم المعلم', 'المادة', 'الصف', 'الفصل', 'تخصيص الطلاب'];
+  const rows = _assigns.map(a => {
+    const u = uMap[a.teacher_id] || {};
+    return [u.username || '', u.full_name || '', a.subject, a.grade, a.class_name, a.student_filter || ''];
+  });
+  Excel.download([hdr, ...rows], `الإسنادات_${new Date().toISOString().slice(0,10)}.xlsx`, 'الإسنادات');
+  notify('تم تصدير الإسنادات ✓', 'success');
+}
+
+function downloadPeriodsTemplate() {
+  Excel.download([
+    ['الكود', 'الاسم', 'النوع', 'مفعلة', 'مغلقة'],
+    ['t1_eval', 'تقييمات الترم الأول', 'أسبوعي', 'نعم', 'لا'],
+    ['t1_exam', 'امتحان الترم الأول', 'نهائي', 'نعم', 'لا']
+  ], 'نموذج_الفترات_فارغ.xlsx', 'الفترات');
+  notify('تم تنزيل نموذج الفترات ✓', 'success');
+}
+
+function exportPeriodsExcel() {
+  const hdr = ['الكود', 'الاسم', 'النوع', 'مفعلة', 'مغلقة'];
+  const rows = (st.boot?.periods || []).map(p => [p.code, p.name, p.period_type === 'final' ? 'نهائي' : 'أسبوعي', p.is_active ? 'نعم' : 'لا', p.is_closed ? 'نعم' : 'لا']);
+  Excel.download([hdr, ...rows], `فترات_الرصد_${new Date().toISOString().slice(0,10)}.xlsx`, 'الفترات');
+  notify('تم تصدير الفترات ✓', 'success');
+}
+
+async function importPeriodsExcel(input) {
+  const f = input.files?.[0]; input.value = ''; if (!f) return;
+  try {
+    const raw = await Excel.read(f);
+    const yes = v => /^(1|true|yes|نعم|مفعل|مفعلة|مغلق|مغلقة)$/i.test(String(v || '').trim());
+    const rows = raw.map(r => {
+      const code = pickCol(r, ['الكود', 'code']);
+      const name = pickCol(r, ['الاسم', 'name']);
+      const t = pickCol(r, ['النوع', 'period_type', 'type']);
+      if (!code || !name) return null;
+      return { code, name, period_type: /نهائي|final/i.test(t) ? 'final' : 'weekly', is_active: yes(pickCol(r, ['مفعلة', 'مفعل', 'is_active']) || 'نعم'), is_closed: yes(pickCol(r, ['مغلقة', 'مغلق', 'is_closed'])) };
+    }).filter(Boolean);
+    if (!rows.length) return notify('لم يتم العثور على فترات صالحة في الملف', 'warning');
+    const { error } = await SB.from('grading_periods').upsert(rows, { onConflict: 'code' });
+    if (error) throw error;
+    notify(`تم استيراد ${rows.length} فترة بنجاح ✓`, 'success');
+    boot();
+  } catch (e) { notify(e.message, 'error'); }
+}
+
+function downloadSubjectsTemplate() {
+  Excel.download([
+    ['الصف', 'المادة', 'درجة التقييم', 'نسبة النجاح %', 'للمجموع', 'أعمدة الامتحان (اسم:درجة|...)'],
+    [(st.boot?.grades_list || ['الأول'])[0], 'اللغة العربية', 70, 50, 'نعم', 'موضوعي:25|مقالي:5'],
+    [(st.boot?.grades_list || ['الأول'])[0], 'التربية الدينية', 70, 70, 'لا', 'تحريري:30']
+  ], 'نموذج_المواد_فارغ.xlsx', 'المواد');
+  notify('تم تنزيل نموذج المواد ✓', 'success');
+}
+
+function exportSubjectsExcel() {
+  const hdr = ['الصف', 'المادة', 'درجة التقييم', 'نسبة النجاح %', 'للمجموع', 'أعمدة الامتحان (اسم:درجة|...)'];
+  const rows = (st.boot?.subjects || []).map(s => [
+    s.grade, s.subject, s.eval_max, s.pass_pct, s.in_total ? 'نعم' : 'لا',
+    (s.exam_components || []).map(c => `${c.label}:${c.max}`).join('|')
+  ]);
+  Excel.download([hdr, ...rows], `المواد_والامتحان_${new Date().toISOString().slice(0,10)}.xlsx`, 'المواد');
+  notify('تم تصدير المواد ✓', 'success');
+}
+
+async function importSubjectsExcel(input) {
+  const f = input.files?.[0]; input.value = ''; if (!f) return;
+  try {
+    const raw = await Excel.read(f);
+    let saved = 0;
+    for (const r of raw) {
+      const grade = pickCol(r, ['الصف', 'grade']);
+      const subject = pickCol(r, ['المادة', 'اسم المادة', 'subject']);
+      if (!grade || !subject) continue;
+      const eval_max = Number(pickCol(r, ['درجة التقييم', 'التقييم', 'eval_max'])) || 70;
+      const pass_pct = Number(pickCol(r, ['نسبة النجاح %', 'نسبة النجاح', 'pass_pct'])) || 50;
+      const in_total = !/^(0|false|no|لا)$/i.test(String(pickCol(r, ['للمجموع', 'مضافة للمجموع', 'in_total']) || 'نعم').trim());
+      const compStr = pickCol(r, ['أعمدة الامتحان (اسم:درجة|...)', 'أعمدة الامتحان', 'exam_components']);
+      const exam_components = compStr ? compStr.split('|').map((part, idx) => {
+        const [lbl, mx] = part.split(':').map(x => x.trim());
+        return lbl ? { key: idx === 0 ? 'obj' : (idx === 1 ? 'essay' : 'c' + idx), label: lbl, max: Number(mx) || 0 } : null;
+      }).filter(Boolean) : [{ key: 'obj', label: 'تحريري', max: 30 }];
+      const exam_max = exam_components.reduce((a, b) => a + b.max, 0);
+      const existing = (st.boot?.subjects || []).find(x => x.grade === grade && x.subject === subject);
+      const payload = { grade, subject, eval_max, exam_max, exam_components, in_total, pass_pct };
+      const { error } = existing ? await SB.from('grading_subjects').update(payload).eq('id', existing.id) : await SB.from('grading_subjects').insert(payload);
+      if (error) throw error;
+      saved++;
+    }
+    if (!saved) return notify('لم يتم العثور على مواد صالحة في الملف', 'warning');
+    notify(`تم استيراد/تحديث ${saved} مادة بنجاح ✓`, 'success');
+    boot();
   } catch (e) { notify(e.message, 'error'); }
 }
 

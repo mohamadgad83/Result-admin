@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>إدارة الحقول والأقسام</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <link rel="stylesheet" href="style.css">
 <style>
 .admin-header {
@@ -274,12 +275,20 @@ tr:hover td { background: #f8f9fa; }
         </form>
       </div>
 
-      <div class="filter-row">
-        <label>🔍 عرض:</label>
-        <select id="filterSection" onchange="renderFields()">
-          <option value="">كل الحقول</option>
-          <option value="__none__">— بدون قسم —</option>
-        </select>
+      <div class="filter-row" style="justify-content:space-between;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:10px">
+          <label>🔍 عرض:</label>
+          <select id="filterSection" onchange="renderFields()">
+            <option value="">كل الحقول</option>
+            <option value="__none__">— بدون قسم —</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn btn-gray" onclick="downloadFieldsTemplate()">📄 نموذج فارغ</button>
+          <button type="button" class="btn btn-blue" onclick="exportFieldsExcel()">📤 تصدير Excel</button>
+          <button type="button" class="btn btn-green" onclick="document.getElementById('impFieldsFile').click()">📥 استيراد Excel</button>
+          <input type="file" id="impFieldsFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="importFieldsExcel(this)">
+        </div>
       </div>
 
       <div class="table-wrap">
@@ -387,6 +396,7 @@ tr:hover td { background: #f8f9fa; }
 <script src="lib/admin-shell.js"></script>
 <script src="lib/toast.js"></script>
 <script src="lib/escape.js"></script>
+<script src="lib/excel.js"></script>
 <script>
 let fields = [], sections = [], coreFields = [], auth0 = null;
 let editingFieldId = null, editingSectionId = null;
@@ -813,6 +823,63 @@ async function toggleCoreField(fieldKey, prop, newVal) {
 
   Toast.show('✅ تم التحديث', 'success', 1500);
   renderCoreConfig();
+}
+
+function downloadFieldsTemplate() {
+  Excel.download([
+    ['اسم الحقل', 'المفتاح', 'النوع', 'القسم', 'الخيارات (مفصولة بـ |)', 'ظاهر', 'للقراءة فقط', 'مطلوب', 'الترتيب', 'ضمن الأساسية', 'للعرض بالنتيجة'],
+    ['درجة العملي', 'practical_score', 'number', '', '', 'نعم', 'لا', 'لا', 10, 'لا', 'نعم'],
+    ['حالة القيد', 'enroll_note', 'select', '', 'منتظم|محول', 'نعم', 'لا', 'لا', 11, 'نعم', 'لا']
+  ], 'نموذج_الحقول_الديناميكية.xlsx', 'الحقول');
+  Toast.show('📄 تم تنزيل النموذج الفارغ ✓', 'success');
+}
+
+function exportFieldsExcel() {
+  const secMap = Object.fromEntries(sections.map(s => [s.id, s.name]));
+  const hdr = ['اسم الحقل', 'المفتاح', 'النوع', 'القسم', 'الخيارات (مفصولة بـ |)', 'ظاهر', 'للقراءة فقط', 'مطلوب', 'الترتيب', 'ضمن الأساسية', 'للعرض بالنتيجة'];
+  const rows = fields.map(f => [
+    f.field_name, f.field_key, f.field_type, secMap[f.section_id] || '',
+    Array.isArray(f.options) ? f.options.join('|') : '',
+    f.is_visible ? 'نعم' : 'لا', f.is_readonly ? 'نعم' : 'لا', f.is_required ? 'نعم' : 'لا',
+    f.display_order ?? 0, f.show_in_basic ? 'نعم' : 'لا', f.show_on_dashboard ? 'نعم' : 'لا'
+  ]);
+  Excel.download([hdr, ...rows], `الحقول_الديناميكية_${new Date().toISOString().slice(0,10)}.xlsx`, 'الحقول');
+  Toast.show('📤 تم تصدير الحقول إلى Excel ✓', 'success');
+}
+
+async function importFieldsExcel(input) {
+  const f = input.files?.[0]; input.value = ''; if (!f) return;
+  try {
+    const raw = await Excel.read(f);
+    const secByName = new Map(sections.map(s => [s.name.trim(), s.id]));
+    const yes = (v, def = false) => v === undefined || v === '' ? def : /^(1|true|yes|نعم)$/i.test(String(v).trim());
+    const pick = (r, keys) => { for (const k of keys) if (r[k] !== undefined && String(r[k]).trim() !== '') return String(r[k]).trim(); return ''; };
+    const rows = raw.map(r => {
+      const field_name = pick(r, ['اسم الحقل', 'field_name', 'الاسم']);
+      const field_key = pick(r, ['المفتاح', 'field_key', 'key']);
+      if (!field_name || !field_key) return null;
+      const secName = pick(r, ['القسم', 'section']);
+      const optsRaw = pick(r, ['الخيارات (مفصولة بـ |)', 'الخيارات', 'options']);
+      return {
+        field_name,
+        field_key,
+        field_type: pick(r, ['النوع', 'field_type', 'type']) || 'text',
+        section_id: secByName.get(secName) || null,
+        options: optsRaw ? optsRaw.split('|').map(x => x.trim()).filter(Boolean) : null,
+        is_visible: yes(pick(r, ['ظاهر', 'is_visible']), true),
+        is_readonly: yes(pick(r, ['للقراءة فقط', 'is_readonly']), false),
+        is_required: yes(pick(r, ['مطلوب', 'is_required']), false),
+        display_order: Number(pick(r, ['الترتيب', 'display_order'])) || 0,
+        show_in_basic: yes(pick(r, ['ضمن الأساسية', 'show_in_basic']), false),
+        show_on_dashboard: yes(pick(r, ['للعرض بالنتيجة', 'show_on_dashboard']), false)
+      };
+    }).filter(Boolean);
+    if (!rows.length) return Toast.show('لم يتم العثور على حقول صالحة في الملف', 'warning');
+    const { error } = await SB.from('dynamic_fields').upsert(rows, { onConflict: 'field_key' });
+    if (error) throw error;
+    Toast.show(`✅ تم استيراد/تحديث ${rows.length} حقل بنجاح`, 'success');
+    loadAll();
+  } catch (e) { Toast.show('خطأ: ' + e.message, 'error'); }
 }
 </script>
 </body>
