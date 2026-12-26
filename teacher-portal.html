@@ -792,8 +792,15 @@ async function printSheet() {
   </div>`;
 
   let addendumHtml = '';
-  if (meta.is_reopened) {
+  if (meta.is_reopened || meta.has_edits) {
     const edits = meta.edits || [];
+    const unlocks = meta.unlock_history || [];
+    const unlockRowsHtml = unlocks.length
+      ? `<div style="margin:8px 0 12px;font-size:12px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px">
+          <b>🔓 سجل مرات إعادة الفتح (${unlocks.length}):</b>
+          ${unlocks.map((u, ui) => `<div style="margin-top:3px">• <b>المرة ${ui+1}:</b> بتاريخ ${u.reviewed_at ? new Date(u.reviewed_at).toLocaleString('ar-EG') : '—'} • المراجع: <b>${esc(u.reviewed_by || 'الإدارة')}</b> • السبب: <i>${esc(u.reason || '—')}</i></div>`).join('')}
+        </div>`
+      : '';
     const edRows = edits.length
       ? edits.map((e, idx) => `<tr>
           <td>${idx + 1}</td>
@@ -808,17 +815,17 @@ async function printSheet() {
 
     addendumHtml = `<div class="page-break"></div>
       <div class="add-hdr">
-        <h2>📋 ملحق بيان التعديلات بعد إعادة فتح القفل (الفتح رقم ${meta.unlock_count})</h2>
+        <h2>📋 ملحق السجل التراكمي لكافة التعديلات منذ أول حفظ ${meta.is_reopened ? `(مرات إعادة الفتح: ${meta.unlock_count})` : ''}</h2>
         <p>${esc(st.settings.school_name || '')} • المادة: <b>${esc(st.cur.subject)}</b> • الصف: <b>${esc(st.cur.grade)}</b> • الفصل: <b>${esc(st.cur.class_name)}</b> • الفترة: <b>${esc(d.period.name)}</b></p>
-        <p style="font-size:12px;color:#475569">تاريخ موافقة الفتح: <b>${esc(unlockDt)}</b> • المراجع: <b>${esc(meta.last_unlock?.reviewed_by || 'الإدارة')}</b> • سبب الفتح: <b>${esc(meta.last_unlock?.reason || '—')}</b></p>
       </div>
+      ${unlockRowsHtml}
       <table>
         <thead><tr><th>م</th><th>اسم الطالب</th><th>البند / الخانة</th><th>الدرجة قبل التعديل</th><th>الدرجة بعد التعديل</th><th>القائم بالتعديل</th><th>التاريخ والوقت</th></tr></thead>
         <tbody>${edRows}</tbody>
       </table>
       <div class="decl reopen" style="margin-top:16px">
-        <div class="decl-title">✅ إقرار مطابقة ملحق التعديلات</div>
-        <p>أقر أنا المعلم / <b>${esc(st.user.name)}</b> بأن التعديلات المبينة في الجدول أعلاه هي كافة التعديلات التي أُجريت بعد إعادة فتح الفصل بتاريخ <b>${esc(unlockDt)}</b>، وقد تم حفظها وإقفال الفصل نهائياً.</p>
+        <div class="decl-title">✅ إقرار مطابقة ملحق التعديلات التراكمي</div>
+        <p>أقر أنا المعلم / <b>${esc(st.user.name)}</b> بأن جميع التعديلات المبينة في الجدول أعلاه (عدد <b>${edits.length}</b> تعديل) تمثل السجل الكامل لكل ما تم تعديله منذ أول حفظ للدرجات وحتى تاريخ هذه الطباعة، وقد تم حفظها وإقفال الفصل نهائياً.</p>
       </div>
       ${sigHtml}`;
   }
