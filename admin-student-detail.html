@@ -328,7 +328,7 @@ function render() {
   document.getElementById('basicInfo').innerHTML = `
     <div class="row"><span class="lbl">الاسم</span><span class="val">${esc(s.full_name || '—')}</span></div>
     <div class="row"><span class="lbl">الكود</span><span class="val" dir="ltr">${esc(s.student_code || '—')}</span></div>
-    <div class="row"><span class="lbl">الرقم القومي</span><span class="val" dir="ltr">${esc(masked)}</span></div>
+    <div class="row"><span class="lbl">الرقم القومي</span><span class="val" dir="ltr"><span id="nidVal">${esc(masked)}</span>${s.national_id ? ` <button type="button" onclick="toggleDetailNid()" id="nidBtn" style="border:1px solid #cbd5e1;background:#f8fafc;border-radius:6px;padding:2px 8px;font-size:11.5px;cursor:pointer;font-weight:700">👁️ إظهار</button>` : ''}</span></div>
     <div class="row"><span class="lbl">الصف</span><span class="val">${esc(s.grade || '—')}</span></div>
     <div class="row"><span class="lbl">الفصل</span><span class="val">${esc(s.class_name || '—')}</span></div>
     <div class="row"><span class="lbl">نظام الدراسة</span><span class="val">${esc(s.study_system || 'نظامي')}</span></div>
@@ -757,6 +757,21 @@ function copyStudentInfo() {
 }
 
 // ===== Reload =====
+async function toggleDetailNid() {
+  const el = document.getElementById('nidVal'), btn = document.getElementById('nidBtn');
+  if (!el || !student?.national_id) return;
+  const shown = btn.dataset.shown === '1';
+  if (shown) {
+    el.textContent = '****' + String(student.national_id).slice(-4);
+    btn.textContent = '👁️ إظهار';
+    btn.dataset.shown = '0';
+  } else {
+    el.textContent = String(student.national_id);
+    btn.textContent = '🙈 إخفاء';
+    btn.dataset.shown = '1';
+  }
+}
+
 async function reloadStudent() {
   const id = student?.id;
   if (!id) return;

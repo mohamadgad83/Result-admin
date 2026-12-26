@@ -214,8 +214,20 @@ td.name{text-align:right;font-weight:700}
         <div class="row admin-only" style="margin-top:6px;flex-wrap:wrap;gap:14px">
           <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sReqT2"> اشتراط حضور اختبار الترم الثاني</label>
           <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sTeacherShowTot" checked> إظهار عمود "المحول للكنترول" في صفحة المعلم</label>
+        </div>
+        <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px" class="admin-only">
+          <b style="font-size:13px;color:var(--pri)">🎛️ التحكم في الأعمدة الظاهرة في شهادة نتيجة الطالب:</b>
+          <div class="row" style="gap:14px;flex-wrap:wrap;margin-top:8px">
+            <label class="row" style="gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="rShowEvDet" checked> إظهار فروع التقييمات الـ 5 مفصلة</label>
+            <label class="row" style="gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="rShowEvTot" checked> إظهار إجمالي التقييمات (70)</label>
+            <label class="row" style="gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="rShowExam" checked> إظهار الامتحان النظري</label>
+            <label class="row" style="gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="rShowTier" checked> إظهار التقدير (ممتاز/جيد...)</label>
+            <label class="row" style="gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="rShowStatus" checked> إظهار الحالة (ناجح/دور ثانٍ)</label>
+          </div>
+        </div>
+        <div class="row admin-only" style="margin-top:10px">
           <span class="spacer"></span>
-          <button class="btn" onclick="saveCtrlRules()">💾 حفظ قواعد الرصد والنجاح</button>
+          <button class="btn" onclick="saveCtrlRules()">💾 حفظ قواعد الرصد ونتيجة الطالب</button>
         </div>
       </div>
 
@@ -593,6 +605,11 @@ function renderSettingsUI() {
   if ($('sCtrlBaseMax')) $('sCtrlBaseMax').value = S.ctrl_eval_base_max || 70;
   if ($('sTeacherShowTot')) $('sTeacherShowTot').checked = S.teacher_show_total_col !== 'false';
   $('sReqT2').checked = S.ctrl_require_t2_attend !== 'false';
+  if ($('rShowEvDet')) $('rShowEvDet').checked = S.result_show_eval_details !== 'false';
+  if ($('rShowEvTot')) $('rShowEvTot').checked = S.result_show_eval_total !== 'false';
+  if ($('rShowExam')) $('rShowExam').checked = S.result_show_exam !== 'false';
+  if ($('rShowTier')) $('rShowTier').checked = S.result_show_tier !== 'false';
+  if ($('rShowStatus')) $('rShowStatus').checked = S.result_show_status !== 'false';
   const pub = S.results_published === 'true';
   $('pubToggle').checked = pub;
   $('pubStatusAlert').className = 'alert ' + (pub ? 'ok' : 'warn');
@@ -639,7 +656,12 @@ async function saveCtrlRules() {
       upsertSetting('ctrl_eval_divisor', $('sCtrlEvalDiv')?.value || 1),
       upsertSetting('ctrl_eval_base_max', $('sCtrlBaseMax')?.value || 70),
       upsertSetting('teacher_show_total_col', $('sTeacherShowTot')?.checked !== false ? 'true' : 'false'),
-      upsertSetting('ctrl_require_t2_attend', $('sReqT2').checked ? 'true' : 'false')
+      upsertSetting('ctrl_require_t2_attend', $('sReqT2').checked ? 'true' : 'false'),
+      upsertSetting('result_show_eval_details', $('rShowEvDet')?.checked !== false ? 'true' : 'false'),
+      upsertSetting('result_show_eval_total', $('rShowEvTot')?.checked !== false ? 'true' : 'false'),
+      upsertSetting('result_show_exam', $('rShowExam')?.checked !== false ? 'true' : 'false'),
+      upsertSetting('result_show_tier', $('rShowTier')?.checked !== false ? 'true' : 'false'),
+      upsertSetting('result_show_status', $('rShowStatus')?.checked !== false ? 'true' : 'false')
     ]);
     st.computed = null; notify('تم حفظ قواعد الرصد والنجاح المرنة ✓', 'success'); boot();
   } catch (e) { notify(e.message, 'error'); }
@@ -1317,16 +1339,16 @@ async function loadSubjectLocks() {
   const { data } = await SB.rpc('control_get_subject_locks', { p_token: st.ctrlToken });
   const locks = data?.locks || [];
   $('slList').innerHTML = locks.length
-    ? locks.map(l => `<span class="badge err" style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px">🔒 ${esc(l.period_code)} • ${esc(l.grade)} • ${esc(l.subject)} <button type="button" style="border:0;background:transparent;color:#991b1b;cursor:pointer;font-weight:800" onclick="toggleSubjectLock(false,'${esc(l.period_code)}','${esc(l.grade)}','${esc(l.subject)}')" title="فتح الرصد">✕</button></span>`).join('')
-    : '<span style="font-size:12px;color:var(--muted)">لا توجد مواد مقفولة جزئياً حالياً</span>';
+    ? locks.map(l => `<span class="badge err" style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px">🔒 ${esc(l.period_code)} • ${esc(l.grade)} • ${esc(l.subject)}${l.class_name ? ` • فصل ${esc(l.class_name)}` : ''} ${l.locked_by ? `<small style="opacity:.8">(${esc(l.locked_by)})</small>` : ''} <button type="button" style="border:0;background:transparent;color:#991b1b;cursor:pointer;font-weight:800" onclick="toggleSubjectLock(false,'${esc(l.period_code)}','${esc(l.grade)}','${esc(l.subject)}','${esc(l.class_name||'')}')" title="فتح الرصد">✕</button></span>`).join('')
+    : '<span style="font-size:12px;color:var(--muted)">لا توجد مواد أو فصول مقفولة جزئياً حالياً</span>';
 }
 
-async function toggleSubjectLock(locked, p, g, s) {
+async function toggleSubjectLock(locked, p, g, s, cName = '') {
   const period = p || $('slPeriod').value, grade = g || $('slGrade').value, subject = s || $('slSub').value;
   if (!period || !grade || !subject) return notify('اختر الفترة والصف والمادة', 'warning');
-  const { error } = await SB.rpc('control_toggle_subject_lock', { p_token: st.ctrlToken, p_period: period, p_grade: grade, p_subject: subject, p_locked: locked });
+  const { error } = await SB.rpc('control_toggle_subject_lock', { p_token: st.ctrlToken, p_period: period, p_grade: grade, p_subject: subject, p_locked: locked, p_class: cName });
   if (error) return notify(error.message, 'error');
-  notify(locked ? `تم قفل ${subject} (${grade}) ✓` : `تم فتح ${subject} (${grade}) ✓`, 'success');
+  notify(locked ? `تم قفل ${subject} (${grade}${cName?' - '+cName:''}) ✓` : `تم فتح ${subject} (${grade}${cName?' - '+cName:''}) ✓`, 'success');
   loadSubjectLocks();
 }
 
@@ -1346,7 +1368,7 @@ function printTeacherCards() {
   }).join('');
   const w = window.open('', '_blank', 'width=960,height=720');
   if (!w) return notify('اسمح بالنوافذ المنبثقة للطباعة', 'error');
-  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>بطاقات دخول المعلمين</title><style>body{font-family:Tahoma;margin:0;padding:8mm}@page{size:A4;margin:8mm}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8mm}.tc{border:1.5px solid #0f766e;border-radius:10px;padding:10px;page-break-inside:avoid;display:flex;flex-direction:column;gap:6px}.thd{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:6px;color:#0f766e}.tbody{font-size:12px;line-height:1.7}.tbody code{background:#f1f5f9;padding:1px 6px;border-radius:4px;font-weight:700}.tft{font-size:10px;color:#64748b;text-align:center;border-top:1px dashed #cbd5e1;padding-top:4px}@media print{.np{display:none}}</style></head><body><div class="np" style="text-align:center;margin-bottom:10px"><button onclick="window.print()">🖨️ طباعة البطاقات</button></div><div class="grid">${cards}</div></body></html>`);
+  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>بطاقات دخول المعلمين</title><style>body{font-family:Tahoma;margin:0;padding:8mm}@page{size:A4;margin:8mm}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8mm}.tc{border:1.5px solid #0f766e;border-radius:10px;padding:10px;page-break-inside:avoid;display:flex;flex-direction:column;gap:6px}.thd{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:6px;color:#0f766e}.tbody{font-size:12px;line-height:1.7}.tbody code{background:#f1f5f9;padding:1px 6px;border-radius:4px;font-weight:700}.tft{font-size:10px;color:#64748b;text-align:center;border-top:1px dashed #cbd5e1;padding-top:4px}.np{position:sticky;top:0;background:#f0fdfa;border:1.5px solid #0f766e;border-radius:10px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.pbtn{background:#0f766e;color:#fff;border:0;padding:9px 20px;border-radius:8px;font-weight:700;font-size:14px;cursor:pointer}@media print{.np{display:none}}</style></head><body><div class="np"><b style="color:#0f766e">🪪 بطاقات دخول المعلمين (QR)</b><button class="pbtn" onclick="window.print()">🖨️ طباعة البطاقات الآن</button></div><div class="grid">${cards}</div></body></html>`);
   w.document.close();
 }
 

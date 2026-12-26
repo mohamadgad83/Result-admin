@@ -66,7 +66,17 @@ const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? 
     }
     document.getElementById('printBtn').style.display = 'inline-flex';
     const st = data.student, sc = data.school, mode = data.mode || 't1', minEx = Number(data.min_exam_pct || 0);
+    const disp = data.display || { show_eval_details: true, show_eval_total: true, show_exam: true, show_tier: true, show_status: true };
+    const evFields = (disp.show_eval_details && Array.isArray(data.eval_fields)) ? data.eval_fields : [];
     const isMan = st.system === 'منازل';
+    const gradeTier = (scVal, mx, pp) => {
+      const p = mx ? (Number(scVal) / Number(mx)) * 100 : 0;
+      if (p >= 85) return 'ممتاز';
+      if (p >= 75) return 'جيد جداً';
+      if (p >= 65) return 'جيد';
+      if (p >= Number(pp || 50)) return 'مقبول';
+      return 'دون المستوى';
+    };
     let grand = 0, grandMax = 0; const failed = [];
     const rows = (data.subjects || []).map(sub => {
       const maxOne = Number(sub.eval_max) + Number(sub.exam_max);
@@ -74,8 +84,8 @@ const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? 
       let score = 0, maxS = maxOne, exRule = '';
       if (mode === 't1') { score = tVal(sub.eval1, sub.exam1); exRule = sub.exam1 || ''; }
       else if (mode === 't2') { score = tVal(sub.eval2, sub.exam2); exRule = sub.exam2 || ''; }
-      else if (mode === 'avg') { score = Math.round(((tVal(sub.eval1, sub.exam1) + tVal(sub.eval2, sub.exam2)) / 2) * 10) / 10; exRule = sub.exam2 || ''; }
-      else { score = Math.round((tVal(sub.eval1, sub.exam1) + tVal(sub.eval2, sub.exam2)) * 10) / 10; maxS = maxOne * 2; exRule = sub.exam2 || ''; }
+      else if (mode === 'avg') { score = Math.round(((tVal(sub.eval1, sub.exam1) + tVal(sub.eval2, sub.exam2)) / 2) * 100) / 100; exRule = sub.exam2 || ''; }
+      else { score = Math.round((tVal(sub.eval1, sub.exam1) + tVal(sub.eval2, sub.exam2)) * 100) / 100; maxS = maxOne * 2; exRule = sub.exam2 || ''; }
 
       let pass = true, reason = '';
       if (exRule === 'غ') { pass = false; reason = 'غياب نظري'; }
@@ -83,21 +93,29 @@ const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? 
       else if (!isMan && minEx > 0 && exRule !== '' && Number(exRule) < Number(sub.exam_max) * (minEx / 100)) { pass = false; reason = 'ورقة امتحانية'; }
       if (!pass) failed.push(sub.subject);
       if (sub.in_total) { grand += score; grandMax += maxS; }
-      return `<tr><td class="name">${esc(sub.subject)}${sub.in_total ? '' : ' <small style="color:#64748b">(غير مضافة)</small>'}</td>
-        <td data-lbl="التقييم">${isMan ? 'منازل' : esc(mode === 't2' ? (sub.eval2 ?? '—') : (sub.eval1 ?? '—'))}</td>
-        <td data-lbl="النظري">${esc(mode === 't2' ? (sub.exam2 || '—') : (sub.exam1 || '—'))}</td>
-        <td data-lbl="المجموع"><b>${score}</b> / ${maxS}</td>
-        <td data-lbl="الحالة">${pass ? '<span class="badge ok">ناجح ✓</span>' : `<span class="badge err">${esc(reason)}</span>`}</td></tr>`;
+
+      const bd = mode === 't2' ? (sub.eval2_breakdown || {}) : (sub.eval1_breakdown || {});
+      const evDetailCells = evFields.map(f => {
+        const fv = isMan ? '—' : (bd[f.name] ?? '—');
+        return `<td data-lbl="${esc(f.name)}" style="color:#0f766e;background:#f8fafc">${esc(fv === '' ? '—' : fv)}</td>`;
+      }).join('');
+      const evTotCell = disp.show_eval_total ? `<td data-lbl="إجمالي التقييم">${isMan ? 'منازل' : esc(mode === 't2' ? (sub.eval2 ?? '—') : (sub.eval1 ?? '—'))}</td>` : '';
+      const exCell = disp.show_exam ? `<td data-lbl="النظري">${esc(mode === 't2' ? (sub.exam2 || '—') : (sub.exam1 || '—'))}</td>` : '';
+      const tierCell = disp.show_tier ? `<td data-lbl="التقدير">${esc(gradeTier(score, maxS, sub.pass_pct))}</td>` : '';
+      const stCell = disp.show_status ? `<td data-lbl="الحالة">${pass ? '<span class="badge ok">ناجح ✓</span>' : `<span class="badge err">${esc(reason)}</span>`}</td>` : '';
+
+      return `<tr><td class="name">${esc(sub.subject)}${sub.in_total ? '' : ' <small style="color:#64748b">(غير مضافة)</small>'}</td>${evDetailCells}${evTotCell}${exCell}<td data-lbl="المجموع"><b>${score}</b> / ${maxS}</td>${tierCell}${stCell}</tr>`;
     }).join('');
-    const pct = grandMax ? Math.round(grand / grandMax * 1000) / 10 : 0;
+    const pct = grandMax ? Math.round(grand / grandMax * 10000) / 100 : 0;
     let qrSvg = '';
     try {
-      const qrText = `${sc.name} | ${st.code} | ${st.seat_no || '-'} | ${st.name} | ${Math.round(grand*10)/10}/${grandMax} (${pct}%) | ${failed.length ? 'دور ثانٍ' : 'ناجح'}`;
+      const qrText = `${sc.name} | ${st.code} | ${st.seat_no || '-'} | ${st.name} | ${Math.round(grand*100)/100}/${grandMax} (${pct}%) | ${failed.length ? 'دور ثانٍ' : 'ناجح'}`;
       const qr = qrcode(0, 'M');
       qr.addData(unescape(encodeURIComponent(qrText)));
       qr.make();
       qrSvg = qr.createSvgTag({ cellSize: 2.5, margin: 2 });
     } catch (e) {}
+    const thEvDetails = evFields.map(f => `<th style="background:#115e59;font-size:11.5px">${esc(f.name)}<div style="font-size:10px;opacity:.85">(${f.avg_max})</div></th>`).join('');
     document.getElementById('box').innerHTML = `
       <div class="hdr"><div><h2 style="margin:0;color:#0f766e">${esc(sc.name)}</h2><div style="font-size:13px;color:#64748b">إدارة ${esc(sc.dir)} • العام الدراسي ${esc(sc.year)}</div></div><div style="display:flex;align-items:center;gap:12px"><span class="badge ${failed.length ? 'err' : 'ok'}" style="font-size:14px;padding:6px 14px">${failed.length ? 'له دور ثانٍ' : 'ناجح ومنقول 🎉'}</span>${qrSvg ? `<div style="text-align:center;border:1px solid #cbd5e1;border-radius:8px;padding:4px;background:#fff" title="رمز التحقق السريع من صحة الشهادة">${qrSvg}<div style="font-size:9px;color:#64748b">تحقق QR</div></div>` : ''}</div></div>
       <div class="meta">
@@ -107,9 +125,9 @@ const esc = v => (window.escapeHtml ? escapeHtml(String(v ?? '')) : String(v ?? 
         <div>رقم الجلوس: <b>${esc(st.seat_no || '—')}</b></div>
         <div>النظام: <b>${esc(st.system)}</b></div>
       </div>
-      <table><thead><tr><th>المادة</th><th>التقييمات</th><th>الامتحان النظري</th><th>المجموع</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>
+      <div style="overflow-x:auto"><table><thead><tr><th>المادة</th>${thEvDetails}${disp.show_eval_total ? '<th>التقييمات</th>' : ''}${disp.show_exam ? '<th>النظري</th>' : ''}<th>المجموع</th>${disp.show_tier ? '<th>التقدير</th>' : ''}${disp.show_status ? '<th>الحالة</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
       <div style="margin-top:16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;background:#f0fdfa;padding:12px 16px;border-radius:12px;font-weight:800">
-        <span>المجموع الكلي (المواد المضافة): ${Math.round(grand*10)/10} / ${grandMax}</span>
+        <span>المجموع الكلي (المواد المضافة): ${Math.round(grand*100)/100} / ${grandMax}</span>
         <span>النسبة المئوية: ${pct}%</span>
         <span>${failed.length ? ('مواد الدور الثاني: ' + esc(failed.join('، '))) : 'النتيجة: ناجح'}</span>
       </div>`;

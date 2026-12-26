@@ -88,6 +88,7 @@ tr.selected{background:#e7f5ea}
     <button class="btn btn-lock" onclick="bulkLock()">🔒 قفل</button>
     <button class="btn btn-export" onclick="exportSelected()">📥 تصدير Excel</button>
     <button class="btn btn-print" onclick="bulkPrintPDF()">🖨️ طباعة PDF</button>
+    <button class="btn" style="background:#0f172a;color:#fff" id="btnToggleNid" onclick="toggleNidMask()">👁️ إظهار الرقم القومي</button>
     <button class="btn" style="background:#dc2626;color:#fff" onclick="bulkDelete()">🗑️ حذف المحدد</button>
   </div>
 
@@ -118,7 +119,14 @@ let currentPage = 1;
 let totalPages = 1;
 let allStudents = [];
 let selected = new Set();
+let showFullNid = false;
 let auth0 = null;
+function toggleNidMask() {
+  showFullNid = !showFullNid;
+  const b = document.getElementById('btnToggleNid');
+  if (b) b.textContent = showFullNid ? '🙈 إخفاء الرقم القومي' : '👁️ إظهار الرقم القومي';
+  render();
+}
 
 (async () => {
   auth0 = await Auth.requireAdmin();
@@ -197,13 +205,14 @@ function render() {
     const locked = !!s.is_locked;
     const isSel = selected.has(s.id);
     const idx = (currentPage - 1) * PAGE_SIZE + i + 1;
-    const masked = s.national_id ? ('****' + String(s.national_id).slice(-4)) : '-';
+    const nidStr = s.national_id ? String(s.national_id) : '-';
+    const masked = (showFullNid || nidStr === '-') ? nidStr : ('****' + nidStr.slice(-4));
     return `<tr class="${isSel ? 'selected' : ''}">
       <td><input type="checkbox" class="row-cb" data-id="${s.id}" ${isSel ? 'checked' : ''} onchange="toggleOne('${s.id}')"></td>
       <td>${idx}</td>
       <td><strong>${esc(s.full_name)}</strong></td>
       <td dir="ltr">${esc(s.student_code)}</td>
-      <td dir="ltr">${esc(masked)}</td>
+      <td dir="ltr">${esc(masked)}${nidStr !== '-' && !showFullNid ? ` <a href="#" onclick="this.parentElement.textContent='${esc(nidStr)}';return false;" title="إظهار الرقم القومي" style="text-decoration:none">👁️</a>` : ''}</td>
       <td>${esc(s.grade || '-')}${s.class_name ? ` <small style="color:#0f766e;font-weight:700">(${esc(s.class_name)})</small>` : ''}</td>
       <td>${esc(s.enrollment_status || '-')}</td>
       <td>${esc(s.stream || '-')}</td>
