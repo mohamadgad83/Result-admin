@@ -4,6 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>إدارة الطلاب</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="lib/validate.js"></script>
 <link rel="stylesheet" href="style.css">
 <style>
 .admin-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-bottom:15px;border-bottom:2px solid #eee;margin-bottom:20px}
@@ -327,10 +328,11 @@ async function exportSelected() {
   const { data: resp } = await SB.from('student_dynamic_responses').select('student_id,field_id,value').in('student_id', ids);
   const rmap = {};
   (resp || []).forEach(r => { (rmap[r.student_id] ??= {})[r.field_id] = r.value; });
-  const headers = ['#','الاسم','الكود','الرقم القومي','الصف','حالة القيد','النوع','المحافظة','التشعيب','التخصص','المسار','المادة الاختيارية','الحالة','تاريخ التقديم',...(fields || []).map(f => f.name)];
+  const headers = ['#','الاسم','الكود','الرقم القومي','الصف','الفصل','نظام التعليم','الديانة','اللغة الثانية','حالة القيد','النوع','تاريخ الميلاد','المحافظة','التشعيب','التخصص','المسار','المادة الاختيارية','الحالة','تاريخ التقديم',...(fields || []).map(f => f.name)];
   const rows = list.map((s, i) => [
     i + 1, s.full_name, s.student_code, s.national_id,
-    s.grade || '', s.enrollment_status || '', s.gender || '', s.governorate || '',
+    s.grade || '', s.class_name || '', s.study_system || 'نظامي', s.religion || '', s.second_language || '',
+    s.enrollment_status || '', s.gender || '', s.date_of_birth || '', s.governorate || '',
     s.stream || '', s.specialization || '', s.track || '', s.optional_subject || '',
     s.is_locked ? 'مقفل' : 'مفتوح',
     s.submitted_at ? new Date(s.submitted_at).toLocaleString('ar-EG') : '',
@@ -391,13 +393,15 @@ function openAddStudentModal() {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px">
       <div><label style="font-size:12px;font-weight:700">الاسم الكامل *</label><input id="ns_name" class="form-control"></div>
       <div><label style="font-size:12px;font-weight:700">كود الطالب *</label><input id="ns_code" dir="ltr" class="form-control"></div>
-      <div><label style="font-size:12px;font-weight:700">الرقم القومي *</label><input id="ns_nid" dir="ltr" maxlength="14" class="form-control"></div>
+      <div><label style="font-size:12px;font-weight:700">الرقم القومي *</label><input id="ns_nid" dir="ltr" maxlength="14" class="form-control" oninput="autoFillNidModal(this.value)"></div>
       <div><label style="font-size:12px;font-weight:700">الصف</label><input id="ns_grade" value="الأول" class="form-control"></div>
       <div><label style="font-size:12px;font-weight:700">الفصل</label><input id="ns_class" dir="ltr" placeholder="1/1" class="form-control"></div>
-      <div><label style="font-size:12px;font-weight:700">نظام الدراسة</label><select id="ns_sys" class="form-control"><option value="نظامي">نظامي</option><option value="خدمات">خدمات</option><option value="منازل">منازل</option></select></div>
+      <div><label style="font-size:12px;font-weight:700">نظام التعليم</label><select id="ns_sys" class="form-control"><option value="نظامي">نظامي</option><option value="خدمات">خدمات</option><option value="منازل">منازل</option></select></div>
       <div><label style="font-size:12px;font-weight:700">الديانة</label><select id="ns_rel" class="form-control"><option value="مسلم">مسلم</option><option value="مسيحي">مسيحي</option></select></div>
       <div><label style="font-size:12px;font-weight:700">اللغة الثانية</label><select id="ns_lang" class="form-control"><option value="فرنسي">فرنسي</option><option value="ألماني">ألماني</option><option value="إيطالي">إيطالي</option><option value="إسباني">إسباني</option></select></div>
-      <div><label style="font-size:12px;font-weight:700">النوع</label><select id="ns_gen" class="form-control"><option value="ذكر">ذكر</option><option value="أنثى">أنثى</option></select></div>
+      <div><label style="font-size:12px;font-weight:700">النوع (تلقائي من القومي)</label><select id="ns_gen" class="form-control"><option value="ذكر">ذكر</option><option value="أنثى">أنثى</option></select></div>
+      <div><label style="font-size:12px;font-weight:700">تاريخ الميلاد (تلقائي)</label><input id="ns_dob" type="date" dir="ltr" class="form-control"></div>
+      <div><label style="font-size:12px;font-weight:700">المحافظة (تلقائي)</label><input id="ns_gov" class="form-control"></div>
       <div><label style="font-size:12px;font-weight:700">حالة القيد</label><input id="ns_enr" value="مقيد" class="form-control"></div>
     </div>
     <label style="display:flex;align-items:center;gap:8px;margin:14px 0;font-weight:700;color:#0f766e;cursor:pointer">
@@ -411,10 +415,20 @@ function openAddStudentModal() {
   document.body.appendChild(bg);
 }
 
+function autoFillNidModal(nid) {
+  if (!window.Validation?.parseNationalId) return;
+  const p = Validation.parseNationalId(nid);
+  if (!p.valid) return;
+  if (document.getElementById('ns_gen')) document.getElementById('ns_gen').value = p.gender;
+  if (document.getElementById('ns_dob')) document.getElementById('ns_dob').value = p.date_of_birth;
+  if (document.getElementById('ns_gov')) document.getElementById('ns_gov').value = p.governorate;
+}
+
 async function saveNewStudent() {
   const g = id => document.getElementById(id)?.value.trim() || '';
   const full_name = g('ns_name'), student_code = g('ns_code'), national_id = g('ns_nid');
   if (!full_name || !student_code || !national_id) return Toast.show('الاسم والكود والرقم القومي مطلوبون', 'warn');
+  const parsed = window.Validation?.parseNationalId ? Validation.parseNationalId(national_id) : { valid: false };
   const lock = document.getElementById('ns_lock')?.checked;
   const btn = document.getElementById('ns_save'); btn.disabled = true;
   try {
@@ -422,7 +436,10 @@ async function saveNewStudent() {
       full_name, student_code, national_id,
       grade: g('ns_grade') || 'الأول', class_name: g('ns_class') || null,
       study_system: g('ns_sys') || 'نظامي', religion: g('ns_rel') || null, second_language: g('ns_lang') || null,
-      gender: g('ns_gen') || null, enrollment_status: g('ns_enr') || 'مقيد',
+      gender: g('ns_gen') || (parsed.valid ? parsed.gender : null),
+      date_of_birth: g('ns_dob') || (parsed.valid ? parsed.date_of_birth : null),
+      governorate: g('ns_gov') || (parsed.valid ? parsed.governorate : null),
+      enrollment_status: g('ns_enr') || 'مقيد',
       is_active: true, is_locked: !!lock, submitted_at: lock ? new Date().toISOString() : null
     });
     if (error) throw error;

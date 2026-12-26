@@ -6,6 +6,7 @@
 <title>استيراد/تصدير Excel - مدرسة دشنا الثانوية</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<script src="lib/validate.js"></script>
 <link rel="stylesheet" href="style.css">
 <style>
 .admin-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-bottom:15px;border-bottom:2px solid #eee;margin-bottom:20px}
@@ -219,17 +220,23 @@ const SCHEMAS = {
     label: 'الطلاب', table: 'students', match: 'student_code',
     columns: [
       { key: 'student_code', label: 'الكود', aliases: ['كود الطالب','كود','code'], required: true, type: 'text' },
-      { key: 'national_id', label: 'الرقم القومي', aliases: ['رقم قومي','nationalid'], required: true, type: 'text' },
-      { key: 'full_name', label: 'الاسم', aliases: ['اسم الطالب','name'], required: true, type: 'text' },
-      { key: 'grade', label: 'الصف', aliases: ['grade'], type: 'text' },
-      { key: 'enrollment_status', label: 'حالة القيد', aliases: ['status','حالة'], type: 'text', default: 'مقيد' },
+      { key: 'national_id', label: 'الرقم القومي', aliases: ['رقم قومي','nationalid','national_id'], required: true, type: 'text' },
+      { key: 'full_name', label: 'الاسم', aliases: ['اسم الطالب','name','full_name'], required: true, type: 'text' },
+      { key: 'grade', label: 'الصف', aliases: ['grade'], type: 'text', default: 'الأول' },
+      { key: 'class_name', label: 'الفصل', aliases: ['class','class_name'], type: 'text' },
+      { key: 'study_system', label: 'نظام التعليم', aliases: ['نظام الدراسة','النظام','study_system','system'], type: 'text', default: 'نظامي' },
+      { key: 'religion', label: 'الديانة', aliases: ['religion'], type: 'text' },
+      { key: 'second_language', label: 'اللغة الثانية', aliases: ['اللغة 2','second_language','lang2'], type: 'text' },
+      { key: 'enrollment_status', label: 'حالة القيد', aliases: ['status','حالة','enrollment_status'], type: 'text', default: 'مقيد' },
+      { key: 'inclusion', label: 'دمج', aliases: ['inclusion'], type: 'boolean', default: false },
+      { key: 'seat_no', label: 'رقم الجلوس', aliases: ['الجلوس','seat_no'], type: 'text' },
       { key: 'gender', label: 'النوع', aliases: ['جنس','gender'], type: 'text' },
-      { key: 'date_of_birth', label: 'تاريخ الميلاد', aliases: ['تاريخ ميلاد','birthdate','dob'], type: 'text' },
+      { key: 'date_of_birth', label: 'تاريخ الميلاد', aliases: ['تاريخ ميلاد','birthdate','dob','date_of_birth'], type: 'text' },
       { key: 'governorate', label: 'المحافظة', aliases: ['محافظة','governorate'], type: 'text' },
       { key: 'stream', label: 'التشعيب', aliases: ['stream'], type: 'text', default: 'ثانوي' },
       { key: 'specialization', label: 'التخصص', aliases: ['specialization'], type: 'text' },
       { key: 'track', label: 'المسار', aliases: ['track'], type: 'text' },
-      { key: 'optional_subject', label: 'المادة الاختيارية', aliases: ['المادة','optional'], type: 'text' }
+      { key: 'optional_subject', label: 'المادة الاختيارية', aliases: ['المادة','optional','optional_subject'], type: 'text' }
     ]
   },
   responses: { label: 'استجابات الطلاب', table: 'student_dynamic_responses', match: null, columns: [] },
@@ -329,6 +336,15 @@ function downloadTemplate() {
     return;
   }
   const headers = sc.columns.map(c => c.label);
+  if (currentSchema === 'students') {
+    const s1 = ['10001', '30905122701234', 'أحمد محمد علي (مثال نظامي)', 'الأول', '1/1', 'نظامي', 'مسلم', 'فرنسي', 'مقيد', 'لا', '', '', '', '', 'ثانوي', '', '', ''];
+    const s2 = ['10002', '30908202704568', 'سارة محمود حسن (مثال خدمات)', 'الأول', 'خدمات 1', 'خدمات', 'مسلم', 'ألماني', 'خدمات', 'لا', '', '', '', '', 'ثانوي', '', '', ''];
+    const s3 = ['10003', '30811032707891', 'يوسف إبراهيم (مثال منازل)', 'الأول', 'منازل', 'منازل', 'مسيحي', 'فرنسي', 'منازل', 'لا', '', '', '', '', 'ثانوي', '', '', ''];
+    const empty = sc.columns.map(() => '');
+    Excel.download([headers, s1, s2, s3, empty, empty], `نموذج_البيانات_الأساسية_شامل.xlsx`, sc.label);
+    Toast.show('✅ تم تحميل النموذج الشامل (نظامي / خدمات / منازل — النوع والميلاد والمحافظة تلقائياً من الرقم القومي)', 'info');
+    return;
+  }
   const sample = sc.columns.map(c => c.default !== undefined ? String(c.default) : (c.required ? `مثال ${c.label}` : ''));
   const empty = sc.columns.map(() => '');
   Excel.download([headers, sample, empty, empty], `نموذج_${sc.label}.xlsx`, sc.label);
@@ -454,6 +470,14 @@ function convertRow(row, sc) {
       default: out[col.key] = sanitizeText(String(raw));
     }
   }
+  if (currentSchema === 'students' && out.national_id && window.Validation?.parseNationalId) {
+    const p = Validation.parseNationalId(out.national_id);
+    if (p.valid) {
+      if (!out.gender) out.gender = p.gender;
+      if (!out.date_of_birth) out.date_of_birth = p.date_of_birth;
+      if (!out.governorate) out.governorate = p.governorate;
+    }
+  }
   return out;
 }
 
@@ -465,7 +489,7 @@ async function backupStudents() {
     const { data, error } = await SB.from('students').select('*');
     if (error) throw error;
     if (!data || data.length === 0) return Toast.show('لا توجد بيانات', 'warn');
-    const headers = ['student_code','national_id','full_name','grade','enrollment_status','gender','date_of_birth','governorate','stream','specialization','track','optional_subject','is_locked','submitted_at','is_active','created_at'];
+    const headers = ['student_code','national_id','full_name','grade','class_name','study_system','religion','second_language','enrollment_status','inclusion','seat_no','gender','date_of_birth','governorate','stream','specialization','track','optional_subject','is_locked','submitted_at','is_active','created_at'];
     const rows = data.map(s => headers.map(h => sanitizeText(String(s[h] ?? ''))));
     Excel.download([headers, ...rows], `نسخة_احتياطية_${new Date().toISOString().slice(0,10)}_${Date.now()}.xlsx`, 'students');
     Toast.show(`✅ تم تنزيل ${data.length} صف`, 'success');
