@@ -162,21 +162,26 @@ td.name{text-align:right;font-weight:700}
   <!-- 4. إعلانات وجداول المدرسة -->
   <section id="tab-ann" class="hidden">
     <div class="card">
-      <h3 style="margin:0 0 10px;color:var(--pri)">📢 نشر إعلان أو جدول جديد في الصفحة الرئيسية للطلاب (index.html)</h3>
+      <h3 style="margin:0 0 10px;color:var(--pri)">📢 نشر إعلان أو جدول امتحانات أو فيديو في الصفحة الرئيسية (index.html)</h3>
       <div class="grid2">
-        <div class="field"><label>عنوان الإعلان</label><input class="input" id="annTitle" placeholder="مثال: جدول امتحانات الفصل الدراسي الأول"></div>
-        <div class="field"><label>التصنيف</label><select class="select" id="annCat"><option value="news">📰 خبر مدرسي</option><option value="exam">📅 جدول امتحانات</option><option value="urgent">🚨 تنبيه عاجل</option></select></div>
+        <div class="field"><label>عنوان الإعلان</label><input class="input" id="annTitle" placeholder="مثال: جدول امتحانات الفصل الدراسي الأول / فيديو إرشادي"></div>
+        <div class="field"><label>التصنيف</label><select class="select" id="annCat"><option value="news">📰 خبر مدرسي</option><option value="exam">📅 جدول امتحانات</option><option value="video">🎬 عرض فيديو</option><option value="urgent">🚨 تنبيه عاجل</option></select></div>
+        <div class="field"><label>نوع المرفق (اختياري)</label><select class="select" id="annMediaType"><option value="none">بدون مرفق (نص فقط)</option><option value="image">🖼️ صورة (مثل صورة جدول الامتحانات)</option><option value="video">🎬 فيديو (رابط يوتيوب أو MP4 مباشر)</option><option value="link">🔗 رابط خارجي / ملف PDF</option></select></div>
+        <div class="field"><label>رابط الصورة / الفيديو / الملف</label><input class="input" id="annMediaUrl" dir="ltr" placeholder="https://youtube.com/watch?v=... أو رابط صورة الجدول"></div>
       </div>
-      <div class="field"><label>تفاصيل الإعلان</label><textarea id="annBody" rows="3" placeholder="اكتب نص الإعلان أو رابط الجدول..."></textarea></div>
-      <button class="btn ok sm" onclick="addAnnouncement()">➕ نشر الإعلان للطلاب</button>
+      <div class="field"><label>تفاصيل الإعلان</label><textarea id="annBody" rows="3" placeholder="اكتب نص الإعلان أو تعليمات الامتحان..."></textarea></div>
+      <div class="row" style="justify-content:space-between">
+        <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="annPinned"> 📌 تثبيت الإعلان في الأعلى</label>
+        <button class="btn ok sm" onclick="addAnnouncement()">➕ نشر الإعلان للطلاب</button>
+      </div>
     </div>
 
     <div class="card">
       <h3 style="margin:0 0 10px;color:var(--pri)">📋 الإعلانات الحالية</h3>
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>العنوان</th><th>التصنيف</th><th>التفاصيل</th><th>ظاهر للطلاب</th><th>حذف</th></tr></thead>
-          <tbody id="annList"><tr><td colspan="5" style="color:var(--muted)">جاري التحميل...</td></tr></tbody>
+          <thead><tr><th>العنوان</th><th>التصنيف</th><th>المرفق</th><th>التفاصيل</th><th>مثبت</th><th>ظاهر</th><th>حذف</th></tr></thead>
+          <tbody id="annList"><tr><td colspan="7" style="color:var(--muted)">جاري التحميل...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -477,26 +482,30 @@ function exportServiceReqExcel() {
 
 // ===== 5) إعلانات المدرسة =====
 async function loadAnnouncements() {
-  const { data } = await SB.from('school_announcements').select('*').order('created_at', { ascending: false });
-  const catLbl = { news: '📰 خبر', exam: '📅 جدول امتحان', urgent: '🚨 عاجل' };
+  const { data } = await SB.from('school_announcements').select('*').order('is_pinned', { ascending: false }).order('created_at', { ascending: false });
+  const catLbl = { news: '📰 خبر', exam: '📅 جدول امتحان', video: '🎬 فيديو', urgent: '🚨 عاجل' };
+  const medLbl = { none: '—', image: '🖼️ صورة', video: '🎬 فيديو', link: '🔗 رابط' };
   $('annList').innerHTML = (data || []).map(a => `<tr>
     <td class="name">${esc(a.title)}</td><td><span class="badge info">${catLbl[a.category] || a.category}</span></td>
-    <td style="text-align:right;max-width:340px">${esc(a.body)}</td>
-    <td><input type="checkbox" ${a.is_active ? 'checked' : ''} onchange="toggleAnn('${a.id}',this.checked)"></td>
+    <td>${a.media_url ? `<a href="${esc(a.media_url)}" target="_blank" style="color:var(--pri);font-weight:700">${medLbl[a.media_type] || '🔗 فتح'}</a>` : '—'}</td>
+    <td style="text-align:right;max-width:300px">${esc(a.body)}</td>
+    <td><input type="checkbox" ${a.is_pinned ? 'checked' : ''} onchange="toggleAnnField('${a.id}','is_pinned',this.checked)"></td>
+    <td><input type="checkbox" ${a.is_active ? 'checked' : ''} onchange="toggleAnnField('${a.id}','is_active',this.checked)"></td>
     <td><button class="btn err sm" onclick="delAnn('${a.id}')">🗑️</button></td>
-  </tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">لا توجد إعلانات منشورة بعد</td></tr>';
+  </tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">لا توجد إعلانات منشورة بعد</td></tr>';
 }
 
 async function addAnnouncement() {
   const title = $('annTitle').value.trim(), body = $('annBody').value.trim(), category = $('annCat').value;
+  const media_type = $('annMediaType').value, media_url = $('annMediaUrl').value.trim(), is_pinned = $('annPinned').checked;
   if (!title) return notify('اكتب عنوان الإعلان أولاً', 'warning');
-  const { error } = await SB.from('school_announcements').insert({ title, body, category, is_active: true });
+  const { error } = await SB.from('school_announcements').insert({ title, body, category, media_type, media_url, is_pinned, is_active: true });
   if (error) return notify(error.message, 'error');
-  $('annTitle').value = ''; $('annBody').value = '';
+  $('annTitle').value = ''; $('annBody').value = ''; $('annMediaUrl').value = ''; $('annPinned').checked = false;
   notify('✅ تم نشر الإعلان — سيظهر للطلاب في الصفحة الرئيسية', 'success');
   loadAnnouncements();
 }
-async function toggleAnn(id, val) { await SB.from('school_announcements').update({ is_active: val }).eq('id', id); notify('تم التحديث ✓', 'success'); }
+async function toggleAnnField(id, col, val) { await SB.from('school_announcements').update({ [col]: val }).eq('id', id); notify('تم التحديث ✓', 'success'); }
 async function delAnn(id) { if (!confirm('حذف هذا الإعلان؟')) return; await SB.from('school_announcements').delete().eq('id', id); loadAnnouncements(); }
 
 // ===== INIT =====
@@ -512,6 +521,10 @@ async function delAnn(id) { if (!confirm('حذف هذا الإعلان؟')) retu
   allStudents = sd?.students || [];
   const classes = [...new Set(allStudents.map(s => s.class_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar', { numeric: true }));
   $('attClass').innerHTML = '<option value="">اختر الفصل...</option>' + classes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  if (location.hash === '#ann') {
+    const b = document.querySelector('#opsTabs [data-tab="ann"]');
+    if (b) b.click();
+  }
 })();
 </script>
 </body>

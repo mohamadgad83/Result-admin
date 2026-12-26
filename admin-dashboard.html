@@ -80,6 +80,43 @@ tr:hover{background:#f8f9fa}
       <div class="chart-card"><h4>📊 توزيع الصفوف</h4><canvas id="gradeChart"></canvas></div>
     </div>
 
+    <div class="section" style="border:2px solid #0f766e33;background:#f0fdfa55">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+        <div>
+          <h4 style="margin:0;color:#0f766e">🔐 صلاحيات دخول الطلاب وبوابة الصفحة الرئيسية (index.html)</h4>
+          <div style="font-size:12.5px;color:#64748b">تحكم في طريقة دخول الطالب وفتح/إغلاق البوابة وكلمة السر من لوحة أدمن الطالب</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a href="admin-school-ops.html#ann" style="padding:8px 14px;background:#0f766e;color:#fff;border-radius:8px;text-decoration:none;font-size:13px;font-weight:700">📢 إدارة الإعلانات والفيديو والجدول</a>
+          <button type="button" onclick="saveStudentLoginSettings()" style="padding:8px 16px;background:#28a745;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700">💾 حفظ إعدادات الدخول</button>
+        </div>
+      </div>
+      <div class="charts-grid" style="margin:0 0 10px">
+        <div>
+          <label style="display:block;font-size:12.5px;font-weight:700;margin-bottom:4px">طريقة دخول الطلاب للموقع</label>
+          <select id="gLoginMode" style="width:100%;padding:9px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-family:inherit;font-size:13px">
+            <option value="code_auto">كود الطالب + الرقم القومي أو كلمة السر (الافتراضي)</option>
+            <option value="code_nid">كود الطالب + الرقم القومي فقط</option>
+            <option value="code_pass">كود الطالب + كلمة السر فقط</option>
+            <option value="nid_pass">الرقم القومي + كلمة السر</option>
+            <option value="seat_nid">رقم الجلوس + الرقم القومي</option>
+            <option value="seat_pass">رقم الجلوس + كلمة السر</option>
+            <option value="code_only">كود الطالب فقط (استعلام سريع)</option>
+            <option value="nid_only">الرقم القومي فقط (استعلام سريع)</option>
+            <option value="seat_only">رقم الجلوس فقط (استعلام سريع)</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block;font-size:12.5px;font-weight:700;margin-bottom:4px">رسالة إغلاق البوابة (تظهر عند تعطيل الدخول)</label>
+          <input id="gPortalMsg" placeholder="البوابة مغلقة مؤقتاً للصيانة..." style="width:100%;padding:9px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-family:inherit;font-size:13px;box-sizing:border-box">
+        </div>
+      </div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="gPortalOn" checked> <b>فتح بوابة دخول الطلاب</b></label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="gAllowPwChg" checked> <b>السماح للطالب بإنشاء / تغيير كلمة السر</b></label>
+      </div>
+    </div>
+
     <div class="section">
       <h4>🕐 آخر الطلاب تسجيلاً</h4>
       <div id="recent"><div style="text-align:center;color:#999;padding:20px;">⏳...</div></div>
@@ -107,8 +144,38 @@ let authInfo = null;
   if (!authInfo) return;
   document.getElementById('adminInfo').textContent = '👑 ' + authInfo.user.email;
   await loadAll();
+  await loadStudentPortalSettings();
   _setupRealtime();
 })();
+
+async function loadStudentPortalSettings() {
+  try {
+    const { data } = await SB.from('grading_settings').select('key,value').in('key', ['student_login_mode','student_portal_enabled','student_allow_password_change','student_portal_message']);
+    const S = Object.fromEntries((data || []).map(r => [r.key, r.value]));
+    if (document.getElementById('gLoginMode')) document.getElementById('gLoginMode').value = S.student_login_mode || 'code_auto';
+    if (document.getElementById('gPortalMsg')) document.getElementById('gPortalMsg').value = S.student_portal_message || '';
+    if (document.getElementById('gPortalOn')) document.getElementById('gPortalOn').checked = S.student_portal_enabled !== 'false';
+    if (document.getElementById('gAllowPwChg')) document.getElementById('gAllowPwChg').checked = S.student_allow_password_change !== 'false';
+  } catch (e) {}
+}
+
+async function saveStudentLoginSettings() {
+  try {
+    const rows = [
+      { key: 'student_login_mode', value: document.getElementById('gLoginMode').value, updated_at: new Date().toISOString() },
+      { key: 'student_portal_enabled', value: document.getElementById('gPortalOn').checked ? 'true' : 'false', updated_at: new Date().toISOString() },
+      { key: 'student_allow_password_change', value: document.getElementById('gAllowPwChg').checked ? 'true' : 'false', updated_at: new Date().toISOString() },
+      { key: 'student_portal_message', value: document.getElementById('gPortalMsg').value.trim(), updated_at: new Date().toISOString() }
+    ];
+    const { error } = await SB.from('grading_settings').upsert(rows, { onConflict: 'key' });
+    if (error) throw error;
+    if (window.Toast) Toast.show('✅ تم حفظ صلاحيات دخول الطلاب وتفعيلها فوراً', 'success');
+    else alert('✅ تم حفظ صلاحيات دخول الطلاب');
+  } catch (e) {
+    if (window.Toast) Toast.show('خطأ: ' + e.message, 'error');
+    else alert(e.message);
+  }
+}
 
 async function loadAll() {
   try {

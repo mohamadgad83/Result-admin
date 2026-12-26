@@ -511,12 +511,32 @@ async function loadPublicAnnouncements() {
     const box = document.getElementById('publicAnnBox');
     if (!box) return;
     const escA = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    const icons = { news: '📰', exam: '📅', urgent: '🚨' };
-    box.innerHTML = '<h3 style="margin:0 0 10px;color:#0f766e;font-size:16px">📢 إعلانات وجداول المدرسة</h3>' +
-      data.items.map(a => `<div style="padding:10px 12px;border-radius:10px;margin-bottom:8px;background:${a.category==='urgent'?'#fef2f2':(a.category==='exam'?'#eff6ff':'#f0fdfa')};border-right:4px solid ${a.category==='urgent'?'#dc2626':(a.category==='exam'?'#2563eb':'#0f766e')}">
-        <div style="font-weight:800;font-size:14px;color:#0f172a">${icons[a.category] || '📢'} ${escA(a.title)}</div>
-        ${a.body ? `<div style="font-size:13px;color:#334155;margin-top:4px;white-space:pre-line">${escA(a.body)}</div>` : ''}
-      </div>`).join('');
+    const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+    const ytEmbed = u => {
+      const m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+      return m ? `https://www.youtube.com/embed/${m[1]}` : '';
+    };
+    const icons = { news: '📰', exam: '📅', video: '🎬', urgent: '🚨' };
+    box.innerHTML = '<h3 style="margin:0 0 10px;color:#0f766e;font-size:16px">📢 لوحة إعلانات وجداول المدرسة</h3>' +
+      data.items.map(a => {
+        const url = safeUrl(a.media_url);
+        let mediaHtml = '';
+        if (url && a.media_type === 'image') {
+          mediaHtml = `<div style="margin-top:8px"><a href="${escA(url)}" target="_blank" rel="noopener"><img src="${escA(url)}" alt="${escA(a.title)}" style="max-width:100%;max-height:280px;border-radius:8px;border:1px solid #cbd5e1;display:block;object-fit:contain"></a></div>`;
+        } else if (url && a.media_type === 'video') {
+          const yt = ytEmbed(url);
+          mediaHtml = yt
+            ? `<div style="margin-top:8px;position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:8px"><iframe src="${escA(yt)}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0" allowfullscreen loading="lazy"></iframe></div>`
+            : `<div style="margin-top:8px"><video controls preload="metadata" style="width:100%;max-height:280px;border-radius:8px;background:#000" src="${escA(url)}"></video></div>`;
+        } else if (url && a.media_type === 'link') {
+          mediaHtml = `<div style="margin-top:8px"><a href="${escA(url)}" target="_blank" rel="noopener" style="display:inline-block;padding:6px 12px;background:#0f766e;color:#fff;border-radius:7px;font-size:12.5px;font-weight:700;text-decoration:none">🔗 فتح الجدول / المرفق</a></div>`;
+        }
+        return `<div style="padding:10px 12px;border-radius:10px;margin-bottom:8px;background:${a.category==='urgent'?'#fef2f2':(a.category==='exam'?'#eff6ff':(a.category==='video'?'#faf5ff':'#f0fdfa'))};border-right:4px solid ${a.category==='urgent'?'#dc2626':(a.category==='exam'?'#2563eb':(a.category==='video'?'#7c3aed':'#0f766e'))}">
+          <div style="font-weight:800;font-size:14px;color:#0f172a">${a.is_pinned ? '<span style="background:#f59e0b;color:#fff;font-size:11px;padding:1px 6px;border-radius:5px;margin-left:6px">📌 مثبت</span>' : ''}${icons[a.category] || '📢'} ${escA(a.title)}</div>
+          ${a.body ? `<div style="font-size:13px;color:#334155;margin-top:4px;white-space:pre-line">${escA(a.body)}</div>` : ''}
+          ${mediaHtml}
+        </div>`;
+      }).join('');
     box.style.display = 'block';
   } catch (e) {}
 }

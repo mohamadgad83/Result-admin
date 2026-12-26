@@ -282,7 +282,7 @@ async function loadHome() {
   try {
     const { data, error } = await SB.rpc('teacher_get_home', { p_token: st.token });
     if (error) throw error;
-    st.user = data.user; st.settings = data.settings || {}; st.periods = data.periods || []; st.assigns = data.assignments || [];
+    st.user = data.user; st.settings = data.settings || {}; st.periods = data.periods || []; st.assigns = data.assignments || []; st.gradesHidden = !!data.grades_hidden;
     if (!st.period || !st.periods.some(p => p.code === st.period)) st.period = st.periods.length ? st.periods[st.periods.length - 1].code : null;
     $('loginView').classList.add('hidden');
     $('appView').classList.remove('hidden');
@@ -304,7 +304,9 @@ function renderHome() {
     ? st.periods.map(p => `<button class="chip ${p.code === st.period ? 'active' : ''}" data-p="${esc(p.code)}">${esc(p.name)}${p.closed ? ' 🔒' : ''}</button>`).join('')
     : '<span style="color:var(--muted)">لا توجد فترات مفتوحة حالياً</span>';
 
-  $('classCards').innerHTML = st.assigns.length ? st.assigns.map((a, i) => {
+  $('classCards').innerHTML = st.gradesHidden
+    ? '<div class="card" style="grid-column:1/-1;text-align:center;padding:28px;color:#b91c1c;background:#fef2f2;border:1.5px solid #fecaca"><b>🔒 تم إخفاء الإسنادات والدرجات مؤقتاً من قِبل إدارة الكنترول</b><div style="font-size:13px;color:#7f1d1d;margin-top:6px">سيتم إتاحتها مجدداً عند انتهاء أعمال المراجعة والكنترول</div></div>'
+    : (st.assigns.length ? st.assigns.map((a, i) => {
     const pr = (a.progress || {})[st.period] || { fields: 0, filled: 0 };
     const tot = (a.students || 0) * (pr.fields || 0);
     const pct = tot ? Math.round(pr.filled / tot * 100) : 0;
@@ -318,7 +320,7 @@ function renderHome() {
       <div style="margin-top:12px;font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between"><span>👨‍🎓 ${a.students} طالب</span><b>${pct}% (${pr.filled}/${tot})</b></div>
       <div class="pbar ${pct===100?'ok':''}"><i style="width:${pct}%"></i></div>
     </div>`;
-  }).join('') : '<div class="card" style="grid-column:1/-1;text-align:center;color:var(--muted)">لا توجد فصول مُسندة إليك حالياً، راجع الإدارة</div>';
+  }).join('') : '<div class="card" style="grid-column:1/-1;text-align:center;color:var(--muted)">لا توجد فصول مُسندة إليك حالياً، راجع الإدارة</div>');
 }
 
 $('periodChips').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { st.period = b.dataset.p; renderHome(); } };

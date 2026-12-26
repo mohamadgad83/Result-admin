@@ -159,6 +159,25 @@ td.name{text-align:right;font-weight:700}
         <div id="ceMeta" style="font-size:12.5px;color:var(--muted);margin-bottom:8px"></div>
         <div class="tbl-wrap" id="ceWrap"><div style="text-align:center;padding:30px;color:var(--muted)">اختر الصف والمادة ثم اضغط "تحميل الكشف"</div></div>
       </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">✏️ تعديل تقييمات المعلمين (70) بواسطة الأدمن أو الكنترول</h3>
+            <div style="font-size:12.5px;color:var(--muted)">تعديل مباشر لدرجات التقييمات المرصودة من المعلم حتى لو كان الفصل أو الفترة مقفولة — مع تسجيل كل تعديل في سجل التدقيق</div>
+          </div>
+          <button class="btn ok sm hidden" id="evSaveBtn" onclick="saveAdminEvalSheet()">💾 حفظ تعديلات التقييم</button>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <select class="select" id="evPeriod"></select>
+          <select class="select" id="evGrade"><option value="">اختر الصف</option></select>
+          <select class="select" id="evClass"><option value="">كل الفصول</option></select>
+          <select class="select" id="evSubject"><option value="">اختر المادة</option></select>
+          <input class="input" id="evSearch" placeholder="🔍 بحث بالاسم أو الكود" style="min-width:170px" oninput="fltEv()">
+          <button class="btn sm" onclick="loadAdminEvalSheet()">📋 تحميل التقييمات</button>
+        </div>
+        <div class="tbl-wrap" id="evWrap"><div style="text-align:center;padding:24px;color:var(--muted)">اختر الفترة والصف والمادة ثم اضغط "تحميل التقييمات"</div></div>
+      </div>
     </section>
 
     <!-- 2. النتائج والشهادات وإعلانها للطلاب -->
@@ -431,6 +450,7 @@ td.name{text-align:right;font-weight:700}
         <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:14px">
           <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sReqT2"> اشتراط حضور اختبار الترم الثاني</label>
           <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sTeacherShowTot" checked> إظهار عمود "المحول للكنترول" في صفحة المعلم</label>
+          <label class="row" style="gap:6px;font-size:13px;cursor:pointer;color:#b91c1c;font-weight:700"><input type="checkbox" id="sTeacherVis" checked> 👁️ إظهار الإسنادات والدرجات للمعلمين (عطّله لإخفائها تماماً وقت الرأفة)</label>
         </div>
       </div>
 
@@ -449,40 +469,6 @@ td.name{text-align:right;font-weight:700}
           </div>
         </div>
         <div class="tbl-wrap"><table><thead><tr><th>الصف</th><th>المادة</th><th>التقييم</th><th>أعمدة الامتحان النظري (ديناميكية)</th><th>النجاح %</th><th>للمجموع</th><th>إدارة</th></tr></thead><tbody id="subsBody"></tbody></table></div>
-      </div>
-
-      <div class="card" style="border:2px solid #0f766e33;background:#f0fdfa55">
-        <div class="row" style="justify-content:space-between;margin-bottom:10px">
-          <div>
-            <h3 style="margin:0;color:var(--pri)">🔐 التحكم الكامل في نظام دخول الطلاب وبوابة المدرسة</h3>
-            <div style="font-size:12.5px;color:var(--muted)">حدد كيف يدخل الطالب للموقع (كود / رقم قومي / كلمة سر / رقم جلوس) وافتح أو أغلق البوابة في أي وقت — بدون المساس بأي بيانات مسجلة</div>
-          </div>
-          <button class="btn ok sm" onclick="saveStudentLoginSettings()">💾 حفظ إعدادات الدخول</button>
-        </div>
-        <div class="grid2" style="gap:10px">
-          <div class="field">
-            <label>طريقة دخول الطلاب للموقع</label>
-            <select class="select" id="gLoginMode">
-              <option value="code_auto">كود الطالب + الرقم القومي أو كلمة السر (الوضع الافتراضي الحالي)</option>
-              <option value="code_nid">كود الطالب + الرقم القومي فقط</option>
-              <option value="code_pass">كود الطالب + كلمة السر فقط</option>
-              <option value="nid_pass">الرقم القومي + كلمة السر</option>
-              <option value="seat_nid">رقم الجلوس + الرقم القومي</option>
-              <option value="seat_pass">رقم الجلوس + كلمة السر</option>
-              <option value="code_only">كود الطالب فقط (استعلام سريع)</option>
-              <option value="nid_only">الرقم القومي فقط (استعلام سريع)</option>
-              <option value="seat_only">رقم الجلوس فقط (استعلام سريع)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>رسالة إغلاق البوابة (تظهر عند تعطيل دخول الطلاب)</label>
-            <input class="input" id="gPortalMsg" placeholder="البوابة مغلقة مؤقتاً للصيانة...">
-          </div>
-        </div>
-        <div class="row" style="gap:18px;margin-top:4px">
-          <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="gPortalOn"> <b>فتح بوابة دخول الطلاب</b></label>
-          <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="gAllowPwChg"> <b>السماح للطالب بإنشاء / تغيير كلمة السر</b></label>
-        </div>
       </div>
 
       <div class="card">
@@ -609,15 +595,22 @@ function fillSelectors() {
   const gAll = '<option value="">كل الصفوف</option>' + gs.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
   const sOpts = '<option value="">اختر المادة</option>' + subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
   if (!$('ceGrade').value) $('ceGrade').innerHTML = gOpts;
+  if (!$('evGrade').value) $('evGrade').innerHTML = gOpts;
   if (!$('srGrade').value) $('srGrade').innerHTML = gOpts;
   $('resGrade').innerHTML = gAll; $('anGrade').innerHTML = gAll;
   if ($('demoGrade')) $('demoGrade').innerHTML = gAll;
+  const ps = b.periods || [];
+  const pOpts = ps.map(p => `<option value="${esc(p.code)}">${esc(p.name)} (${esc(p.code)})</option>`).join('');
   if ($('tpPeriod')) {
-    const ps = b.periods || [];
-    $('tpPeriod').innerHTML = ps.map(p => `<option value="${esc(p.code)}">${esc(p.name)} (${esc(p.code)})</option>`).join('');
+    $('tpPeriod').innerHTML = pOpts;
     $('tpPeriod').value = (b.settings || {}).ctrl_t1_period || 'WF';
   }
+  if ($('evPeriod') && !$('evPeriod').value) {
+    $('evPeriod').innerHTML = pOpts;
+    $('evPeriod').value = (b.settings || {}).ctrl_t1_period || 'WF';
+  }
   if (!$('ceSubject').value) $('ceSubject').innerHTML = sOpts;
+  if (!$('evSubject').value) $('evSubject').innerHTML = sOpts;
   if (!$('srSub').value) $('srSub').innerHTML = sOpts;
 }
 $('ceGrade').onchange = () => {
@@ -625,6 +618,12 @@ $('ceGrade').onchange = () => {
   $('ceClass').innerHTML = '<option value="">كل الفصول (جميع طلاب الصف)</option>' + cls.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   const subs = (st.boot.subjects || []).filter(x => !$('ceGrade').value || x.grade === $('ceGrade').value).map(x => x.subject);
   if (subs.length) $('ceSubject').innerHTML = '<option value="">اختر المادة</option>' + [...new Set(subs)].map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+};
+$('evGrade').onchange = () => {
+  const cls = (st.boot.classes_by_grade || {})[$('evGrade').value] || [];
+  $('evClass').innerHTML = '<option value="">كل الفصول</option>' + cls.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  const subs = (st.boot.subjects || []).filter(x => !$('evGrade').value || x.grade === $('evGrade').value).map(x => x.subject);
+  if (subs.length) $('evSubject').innerHTML = '<option value="">اختر المادة</option>' + [...new Set(subs)].map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
 };
 
 function renderSettingsUI() {
@@ -639,6 +638,7 @@ function renderSettingsUI() {
   if ($('sCtrlEvalDiv')) $('sCtrlEvalDiv').value = S.ctrl_eval_divisor || 1;
   if ($('sCtrlBaseMax')) $('sCtrlBaseMax').value = S.ctrl_eval_base_max || 70;
   if ($('sTeacherShowTot')) $('sTeacherShowTot').checked = S.teacher_show_total_col !== 'false';
+  if ($('sTeacherVis')) $('sTeacherVis').checked = S.teacher_grades_visible !== 'false';
   $('sReqT2').checked = S.ctrl_require_t2_attend !== 'false';
   if ($('rShowEvDet')) $('rShowEvDet').checked = S.result_show_eval_details !== 'false';
   if ($('rShowEvTot')) $('rShowEvTot').checked = S.result_show_eval_total !== 'false';
@@ -653,23 +653,6 @@ function renderSettingsUI() {
   $('gYear').value = S.academic_year || ''; $('gPrin').value = S.principal_name || '';
   $('gHead').value = S.control_head_name || ''; $('gAnn').value = S.announcement || '';
   $('gAllowEdit').checked = S.allow_teacher_edit !== 'false';
-  if ($('gLoginMode')) $('gLoginMode').value = S.student_login_mode || 'code_auto';
-  if ($('gPortalMsg')) $('gPortalMsg').value = S.student_portal_message || '';
-  if ($('gPortalOn')) $('gPortalOn').checked = S.student_portal_enabled !== 'false';
-  if ($('gAllowPwChg')) $('gAllowPwChg').checked = S.student_allow_password_change !== 'false';
-}
-
-async function saveStudentLoginSettings() {
-  try {
-    await Promise.all([
-      upsertSetting('student_login_mode', $('gLoginMode').value),
-      upsertSetting('student_portal_enabled', $('gPortalOn').checked ? 'true' : 'false'),
-      upsertSetting('student_allow_password_change', $('gAllowPwChg').checked ? 'true' : 'false'),
-      upsertSetting('student_portal_message', $('gPortalMsg').value.trim())
-    ]);
-    notify('تم حفظ إعدادات دخول الطلاب وتفعيلها فوراً ✓', 'success');
-    boot();
-  } catch (e) { notify(e.message, 'error'); }
 }
 
 async function upsertSetting(key, value) {
@@ -691,6 +674,7 @@ async function saveCtrlRules() {
       upsertSetting('ctrl_eval_divisor', $('sCtrlEvalDiv')?.value || 1),
       upsertSetting('ctrl_eval_base_max', $('sCtrlBaseMax')?.value || 70),
       upsertSetting('teacher_show_total_col', $('sTeacherShowTot')?.checked !== false ? 'true' : 'false'),
+      upsertSetting('teacher_grades_visible', $('sTeacherVis')?.checked !== false ? 'true' : 'false'),
       upsertSetting('ctrl_require_t2_attend', $('sReqT2').checked ? 'true' : 'false'),
       upsertSetting('result_show_eval_details', $('rShowEvDet')?.checked !== false ? 'true' : 'false'),
       upsertSetting('result_show_eval_total', $('rShowEvTot')?.checked !== false ? 'true' : 'false'),
@@ -2659,6 +2643,64 @@ async function importSubjectsExcel(input) {
     notify(`تم استيراد/تحديث ${saved} مادة بنجاح ✓`, 'success');
     boot();
   } catch (e) { notify(e.message, 'error'); }
+}
+
+// ===== تعديل تقييمات المعلمين بواسطة الأدمن أو الكنترول =====
+let evState = null;
+async function loadAdminEvalSheet() {
+  const period = $('evPeriod').value, grade = $('evGrade').value, cls = $('evClass').value, subject = $('evSubject').value;
+  if (!period || !grade || !subject) return notify('اختر الفترة والصف والمادة أولاً', 'warning');
+  $('evWrap').innerHTML = '<div style="text-align:center;padding:24px;color:var(--muted)">⏳ جاري التحميل...</div>';
+  try {
+    const { data, error } = await SB.rpc('control_load_eval_sheet', { p_token: st.ctrlToken, p_period: period, p_grade: grade, p_class: cls, p_subject: subject });
+    if (error) throw error;
+    evState = data;
+    $('evSaveBtn').classList.remove('hidden');
+    const flds = data.fields || [];
+    if (!data.students.length) { $('evWrap').innerHTML = '<div style="text-align:center;padding:24px;color:var(--muted)">لا يوجد طلاب نظامي/خدمات مطابقون</div>'; return; }
+    $('evWrap').innerHTML = `<table id="evTbl"><thead><tr><th>#</th><th>الكود</th><th>اسم الطالب</th><th>الفصل</th>${flds.map(f => `<th>${esc(f.name)}<br><small>(${f.avg_max})</small></th>`).join('')}<th>المجموع</th></tr></thead><tbody>${
+      data.students.map((s, i) => {
+        const vals = flds.map(f => s.grades?.[f.name] ?? '');
+        const sum = vals.reduce((a, v) => a + (Number(v) || 0), 0);
+        return `<tr data-i="${i}" data-sid="${s.id}" data-q="${esc((s.name+' '+s.code+' '+s.class_name).toLowerCase())}">
+          <td>${i+1}</td><td>${esc(s.code)}</td><td class="name">${esc(s.name)}</td><td>${esc(s.class_name)}</td>
+          ${flds.map((f, fi) => `<td><input class="g ev-in" data-fn="${esc(f.name)}" data-orig="${esc(vals[fi])}" data-max="${f.avg_max}" value="${esc(vals[fi])}"></td>`).join('')}
+          <td><b class="ev-sum">${Math.round(sum*100)/100}</b></td>
+        </tr>`;
+      }).join('')
+    }</tbody></table>`;
+    $('evTbl').oninput = e => {
+      const inp = e.target; if (!inp.classList.contains('ev-in')) return;
+      const tr = inp.closest('tr');
+      let sum = 0;
+      tr.querySelectorAll('.ev-in').forEach(x => { const v = Number(x.value); if (!isNaN(v) && x.value.trim() !== '') sum += v; });
+      tr.querySelector('.ev-sum').textContent = Math.round(sum * 100) / 100;
+    };
+  } catch (e) { $('evWrap').innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
+}
+
+function fltEv() {
+  const q = ($('evSearch')?.value || '').trim().toLowerCase();
+  document.querySelectorAll('#evTbl tbody tr').forEach(tr => tr.classList.toggle('hidden', q && !tr.dataset.q.includes(q)));
+}
+
+async function saveAdminEvalSheet() {
+  if (!evState) return;
+  const changes = [];
+  document.querySelectorAll('#evTbl tbody tr .ev-in').forEach(inp => {
+    const cur = inp.value.trim(), orig = inp.dataset.orig ?? '';
+    if (cur !== orig) changes.push({ student_id: inp.closest('tr').dataset.sid, field: inp.dataset.fn, value: cur });
+  });
+  if (!changes.length) return notify('لم يتم تعديل أي درجة', 'info');
+  $('evSaveBtn').disabled = true;
+  try {
+    const { data, error } = await SB.rpc('control_save_eval_grades', {
+      p_token: st.ctrlToken, p_period: evState.period.code, p_subject: evState.subject, p_grade: evState.grade, p_changes: changes
+    });
+    if (error) throw error;
+    notify(`✅ تم حفظ ${data.written} تعديل في تقييمات المعلم وتسجيلها في سجل التدقيق`, 'success');
+    loadAdminEvalSheet();
+  } catch (e) { notify(e.message, 'error'); } finally { $('evSaveBtn').disabled = false; }
 }
 
 // ===== البدء =====
