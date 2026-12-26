@@ -65,7 +65,8 @@
       <option value="approved">✅ موافق</option>
       <option value="rejected">❌ مرفوض</option>
     </select>
-    <input type="text" id="search" placeholder="🔍 بحث بالاسم..." oninput="render()">
+    <input type="text" id="search" placeholder="🔍 بحث بالاسم أو الكود..." oninput="render()">
+    <button class="btn btn-green" onclick="bulkApprove()">✅ موافقة على المحدد</button>
     <button class="btn btn-blue" onclick="load()">🔄 تحديث</button>
   </div>
 
@@ -79,6 +80,11 @@
     <p style="font-size:13px;color:#666;margin:0 0 8px;" id="modalStudent"></p>
     <p style="font-size:13px;color:#555;background:#f8f9fa;padding:10px;border-radius:8px;" id="modalReason"></p>
     <textarea id="responseText" placeholder="اكتب ردك (اختياري)..."></textarea>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" style="padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:11.5px;cursor:pointer" onclick="document.getElementById('responseText').value='تم فتح الاستمارة للتعديل وإعادة الحفظ'">✅ تم الفتح للتعديل</button>
+      <button type="button" style="padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:11.5px;cursor:pointer" onclick="document.getElementById('responseText').value='يرجى مراجعة البيانات بدقة قبل الحفظ النهائي'">📝 مراجعة البيانات</button>
+      <button type="button" style="padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-size:11.5px;cursor:pointer" onclick="document.getElementById('responseText').value='تم رفض الطلب لعدم كفاية السبب'">❌ سبب غير كافٍ</button>
+    </div>
     <div class="modal-actions">
       <button style="background:#28a745;color:#fff;" onclick="submit('approved')">✅ موافقة</button>
       <button style="background:#dc3545;color:#fff;" onclick="submit('rejected')">❌ رفض</button>
@@ -131,7 +137,7 @@ function render() {
   el.innerHTML = list.map(r => `
     <div class="req-card ${esc(r.status)}">
       <div class="head">
-        <div class="name">👨‍🎓 ${esc(r.student_name || '-')}</div>
+        <div class="name">${r.status === 'pending' ? `<input type="checkbox" class="req-cb" value="${r.id}" style="margin-left:6px;transform:scale(1.15)">` : ''}👨‍🎓 ${esc(r.student_name || '-')}</div>
         <span class="status ${esc(r.status)}">${labels[r.status]||r.status}</span>
       </div>
       <div class="meta">
@@ -142,9 +148,10 @@ function render() {
       ${r.admin_response ? `<div class="response"><strong>📩 رد الإدارة:</strong> ${esc(r.admin_response)}</div>` : ''}
       <div class="actions">
         ${r.status === 'pending' ? `
-          <button class="btn btn-green" onclick='openModal(${JSON.stringify(r.id)}, ${JSON.stringify(r.student_name||'')}, ${JSON.stringify(r.reason||'')})'>✅ معالجة</button>
+          <button class="btn btn-green" onclick="quickApprove('${r.id}')">⚡ فتح فوري</button>
+          <button class="btn btn-blue" onclick='openModal(${JSON.stringify(r.id)}, ${JSON.stringify(r.student_name||'')}, ${JSON.stringify(r.reason||'')})'>📝 رد مخصص / رفض</button>
         ` : ''}
-        ${r.student_id ? `<a href="admin-student-detail.html?id=${r.student_id}" class="btn btn-blue">👁️ عرض الطالب</a>` : ''}
+        ${r.student_id ? `<a href="admin-student-detail.html?id=${r.student_id}" class="btn btn-gray">👁️ عرض الطالب</a>` : ''}
       </div>
     </div>`).join('');
 }
@@ -184,6 +191,27 @@ async function submit(action) {
 
   Toast.show(`✅ تم ${action === 'approved' ? 'الموافقة' : 'الرفض'}`);
   closeModal();
+  load();
+}
+
+async function quickApprove(id) {
+  currentId = id;
+  document.getElementById('responseText').value = 'تم فتح الاستمارة للتعديل وإعادة الحفظ';
+  await submit('approved');
+}
+
+async function bulkApprove() {
+  const ids = [...document.querySelectorAll('.req-cb:checked')].map(c => c.value);
+  if (!ids.length) return Toast.show('حدد طلباً واحداً على الأقل للموافقة الجماعية', 'warning');
+  if (!confirm(`تأكيد الموافقة وفتح الاستمارة لـ ${ids.length} طالب؟`)) return;
+  for (const id of ids) {
+    const { data: req } = await SB.from('reopen_requests').update({
+      status: 'approved', admin_response: 'تم فتح الاستمارة (موافقة جماعية)',
+      responded_at: new Date().toISOString(), admin_id: auth0.user.id
+    }).eq('id', id).select('student_id').single();
+    if (req?.student_id) await SB.from('students').update({ is_locked: false, submitted_at: null }).eq('id', req.student_id);
+  }
+  Toast.show(`✅ تمت الموافقة وفتح الاستمارة لـ ${ids.length} طالب`, 'success');
   load();
 }
 </script>

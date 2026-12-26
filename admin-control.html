@@ -393,6 +393,13 @@ td.name{text-align:right;font-weight:700}
             </div>
             <div id="slList" class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"></div>
           </div>
+          <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
+            <div class="row" style="justify-content:space-between;margin-bottom:6px">
+              <b style="font-size:13px;color:var(--pri)">📩 طلبات فتح القفل الواردة من المعلمين</b>
+              <button class="btn ghost sm" onclick="loadUnlockRequests()">🔄 تحديث</button>
+            </div>
+            <div id="unlockReqList" style="display:flex;flex-direction:column;gap:8px"></div>
+          </div>
         </div>
 
         <div class="card">
@@ -1361,6 +1368,45 @@ async function loadSubjectLocks() {
   $('slList').innerHTML = locks.length
     ? locks.map(l => `<span class="badge err" style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px">🔒 ${esc(l.period_code)} • ${esc(l.grade)} • ${esc(l.subject)}${l.class_name ? ` • فصل ${esc(l.class_name)}` : ''} ${l.locked_by ? `<small style="opacity:.8">(${esc(l.locked_by)})</small>` : ''} <button type="button" style="border:0;background:transparent;color:#991b1b;cursor:pointer;font-weight:800" onclick="toggleSubjectLock(false,'${esc(l.period_code)}','${esc(l.grade)}','${esc(l.subject)}','${esc(l.class_name||'')}')" title="فتح الرصد">✕</button></span>`).join('')
     : '<span style="font-size:12px;color:var(--muted)">لا توجد مواد أو فصول مقفولة جزئياً حالياً</span>';
+  loadUnlockRequests();
+}
+
+async function loadUnlockRequests() {
+  const box = $('unlockReqList'); if (!box) return;
+  try {
+    const { data, error } = await SB.rpc('control_list_unlock_requests', { p_token: st.ctrlToken, p_status: '' });
+    if (error) throw error;
+    const items = (data?.items || []).slice(0, 15);
+    if (!items.length) { box.innerHTML = '<span style="font-size:12px;color:var(--muted)">لا توجد طلبات فتح قفل من المعلمين</span>'; return; }
+    box.innerHTML = items.map(r => `<div style="padding:10px 12px;border-radius:10px;border:1px solid ${r.status==='pending'?'#fde68a':'#e2e8f0'};background:${r.status==='pending'?'#fffbeb':(r.status==='approved'?'#f0fdf4':'#fef2f2')};display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div style="font-size:12.5px">
+        <b>👨‍🏫 ${esc(r.teacher_name)}</b> • <span class="badge info">${esc(r.subject)}</span> • <b>${esc(r.grade)} (${esc(r.class_name)})</b> • فترة <code>${esc(r.period_code)}</code>
+        <div style="color:#475569;margin-top:3px">📝 ${esc(r.reason)}</div>
+        ${r.admin_note ? `<div style="color:#0f766e;font-size:12px;margin-top:2px">💬 رد الإدارة (${esc(r.reviewed_by)}): ${esc(r.admin_note)}</div>` : ''}
+      </div>
+      <div class="row" style="gap:6px">
+        ${r.status === 'pending'
+          ? `<button class="btn ok sm" onclick="reviewUnlockReq('${r.id}','approved')">✅ موافقة وفتح</button><button class="btn err sm" onclick="reviewUnlockReq('${r.id}','rejected')">❌ رفض</button>`
+          : `<span class="badge ${r.status==='approved'?'ok':'err'}">${r.status==='approved'?'✅ تم الفتح':'❌ مرفوض'}</span>`}
+      </div>
+    </div>`).join('');
+  } catch (e) { box.innerHTML = `<span style="font-size:12px;color:var(--err)">${esc(e.message)}</span>`; }
+}
+
+function reviewUnlockReq(id, action) {
+  modal(action === 'approved' ? '✅ تأكيد فتح قفل الفصل للمعلم' : '❌ رفض طلب فتح القفل',
+    `<div class="field"><label>ملاحظة الإدارة للمعلم (اختياري)</label><input class="input" id="urNote" placeholder="${action==='approved'?'تم فتح الفصل للتعديل — يرجى إعادة القفل بعد الانتهاء':'لم يتم الموافقة على الفتح'}"></div>`, [
+    { text: action === 'approved' ? '✅ موافقة وفتح القفل' : '❌ تأكيد الرفض', cls: action === 'approved' ? 'ok' : 'err', onClick: async (c, b) => {
+      b.disabled = true;
+      try {
+        const { error } = await SB.rpc('control_review_unlock_request', { p_token: st.ctrlToken, p_request_id: id, p_action: action, p_note: $('urNote').value.trim() });
+        if (error) throw error;
+        c(); notify(action === 'approved' ? '✅ تم فتح القفل للمعلم وتسجيله في سجل التدقيق' : 'تم رفض الطلب', 'success');
+        loadSubjectLocks();
+      } catch (e) { notify(e.message, 'error'); } finally { b.disabled = false; }
+    }},
+    { text: 'إلغاء', cls: 'ghost' }
+  ]);
 }
 
 async function toggleSubjectLock(locked, p, g, s, cName = '') {
