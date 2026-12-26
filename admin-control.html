@@ -114,6 +114,7 @@ td.name{text-align:right;font-weight:700}
       <button class="tab" data-tab="results">🏆 النتائج والشهادات</button>
       <button class="tab" data-tab="second">⚖️ الدور الثاني والرأفة</button>
       <button class="tab admin-only" data-tab="teachers">👨‍🏫 المعلمون والإسناد</button>
+      <button class="tab admin-only" data-tab="locks">🔒 القفل وطلبات الفتح <span class="badge warn hidden" id="tabLockBadge">0</span></button>
       <button class="tab admin-only" data-tab="schema">⚙️ الإعدادات والبوابة</button>
       <button class="tab" data-tab="analytics">📊 الإحصائيات والتدقيق</button>
     </nav>
@@ -366,6 +367,46 @@ td.name{text-align:right;font-weight:700}
       </div>
     </section>
 
+    <!-- 5b. القفل وطلبات الفتح -->
+    <section id="tab-locks" class="hidden admin-only">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">🔒 قفل الرصد الجزئي (مادة / صف / فصل)</h3>
+            <div style="font-size:12.5px;color:var(--muted)">اقفل مادة أو صفاً أو فصلاً محدداً دون إغلاق الفترة كلها، أو فك القفل بضغطة واحدة</div>
+          </div>
+          <button class="btn ghost sm" onclick="loadSubjectLocks()">🔄 تحديث</button>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <select class="select" id="slPeriod" style="min-width:140px"></select>
+          <select class="select" id="slGrade" style="min-width:120px" onchange="syncSlClasses()"></select>
+          <select class="select" id="slClass" style="min-width:120px"><option value="">كل الفصول</option></select>
+          <select class="select" id="slSub" style="min-width:150px"></select>
+          <button class="btn err sm" onclick="toggleSubjectLock(true)">🔒 قفل الآن</button>
+        </div>
+        <div id="slList" class="row" style="gap:6px;flex-wrap:wrap"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <h3 style="margin:0;color:var(--pri)">📩 طلبات فتح القفل الواردة من المعلمين</h3>
+            <div style="font-size:12.5px;color:var(--muted)">راجع أسباب طلبات فتح الفصول المقفولة ووافق أو ارفض مع إشعار المعلم وتوثيق العملية في سجل التدقيق</div>
+          </div>
+          <div class="row" style="gap:6px">
+            <select class="select" id="urFilter" onchange="loadUnlockRequests()">
+              <option value="pending" selected>⏳ قيد المراجعة</option>
+              <option value="">كل الطلبات</option>
+              <option value="approved">✅ تمت الموافقة</option>
+              <option value="rejected">❌ مرفوض</option>
+            </select>
+            <button class="btn ghost sm" onclick="loadUnlockRequests()">🔄 تحديث</button>
+          </div>
+        </div>
+        <div id="unlockReqList" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+    </section>
+
     <!-- 5. الإعدادات والبوابة والفترات والمواد (بدون SQL!) -->
     <section id="tab-schema" class="hidden admin-only">
       <div class="grid2">
@@ -381,25 +422,6 @@ td.name{text-align:right;font-weight:700}
             </div>
           </div>
           <div class="tbl-wrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>مفعّلة</th><th>مغلقة</th><th>إدارة</th></tr></thead><tbody id="periodsBody"></tbody></table></div>
-          <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
-            <div class="row" style="justify-content:space-between;margin-bottom:6px">
-              <b style="font-size:13px;color:var(--pri)">🔒 قفل الرصد الجزئي (مادة / صف محددة دون إغلاق الفترة كلها)</b>
-            </div>
-            <div class="row" style="gap:6px;flex-wrap:wrap">
-              <select class="select" id="slPeriod" style="flex:1;min-width:110px"></select>
-              <select class="select" id="slGrade" style="flex:1;min-width:100px"></select>
-              <select class="select" id="slSub" style="flex:1;min-width:130px"></select>
-              <button class="btn err sm" onclick="toggleSubjectLock(true)">🔒 قفل المادة</button>
-            </div>
-            <div id="slList" class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"></div>
-          </div>
-          <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
-            <div class="row" style="justify-content:space-between;margin-bottom:6px">
-              <b style="font-size:13px;color:var(--pri)">📩 طلبات فتح القفل الواردة من المعلمين</b>
-              <button class="btn ghost sm" onclick="loadUnlockRequests()">🔄 تحديث</button>
-            </div>
-            <div id="unlockReqList" style="display:flex;flex-direction:column;gap:8px"></div>
-          </div>
         </div>
 
         <div class="card">
@@ -540,8 +562,9 @@ $('navTabs').onclick = e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   const tab = b.dataset.tab;
   document.querySelectorAll('#navTabs .tab').forEach(x => x.classList.toggle('active', x === b));
-  ['exam','results','second','teachers','schema','analytics'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
+  ['exam','results','second','teachers','locks','schema','analytics'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
   if (tab === 'teachers') { loadUsersAndAssigns(); loadTeacherProgress(); }
+  if (tab === 'locks') loadSubjectLocks();
   if (tab === 'analytics') { loadDemographics(); loadAudit(); if (!st.computed) computeAnalytics(); }
 };
 
@@ -1357,8 +1380,15 @@ function renderSchemaTab() {
     $('slGrade').innerHTML = (st.boot.grades_list || []).map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
     const subs = [...new Set((st.boot.subjects || []).map(s => s.subject))];
     $('slSub').innerHTML = subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    syncSlClasses();
     loadSubjectLocks();
   }
+}
+
+function syncSlClasses() {
+  if (!$('slClass')) return;
+  const cls = (st.boot?.classes_by_grade || {})[$('slGrade')?.value] || [];
+  $('slClass').innerHTML = '<option value="">كل الفصول</option>' + cls.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
 }
 
 async function loadSubjectLocks() {
@@ -1374,10 +1404,17 @@ async function loadSubjectLocks() {
 async function loadUnlockRequests() {
   const box = $('unlockReqList'); if (!box) return;
   try {
+    const flt = $('urFilter')?.value ?? 'pending';
     const { data, error } = await SB.rpc('control_list_unlock_requests', { p_token: st.ctrlToken, p_status: '' });
     if (error) throw error;
-    const items = (data?.items || []).slice(0, 15);
-    if (!items.length) { box.innerHTML = '<span style="font-size:12px;color:var(--muted)">لا توجد طلبات فتح قفل من المعلمين</span>'; return; }
+    const all = data?.items || [];
+    const pendCnt = all.filter(r => r.status === 'pending').length;
+    if ($('tabLockBadge')) {
+      $('tabLockBadge').textContent = pendCnt;
+      $('tabLockBadge').classList.toggle('hidden', pendCnt === 0);
+    }
+    const items = flt ? all.filter(r => r.status === flt) : all.slice(0, 30);
+    if (!items.length) { box.innerHTML = '<span style="font-size:12px;color:var(--muted)">لا توجد طلبات مطابقة حالياً</span>'; return; }
     box.innerHTML = items.map(r => `<div style="padding:10px 12px;border-radius:10px;border:1px solid ${r.status==='pending'?'#fde68a':'#e2e8f0'};background:${r.status==='pending'?'#fffbeb':(r.status==='approved'?'#f0fdf4':'#fef2f2')};display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
       <div style="font-size:12.5px">
         <b>👨‍🏫 ${esc(r.teacher_name)}</b> • <span class="badge info">${esc(r.subject)}</span> • <b>${esc(r.grade)} (${esc(r.class_name)})</b> • فترة <code>${esc(r.period_code)}</code>
@@ -1409,12 +1446,13 @@ function reviewUnlockReq(id, action) {
   ]);
 }
 
-async function toggleSubjectLock(locked, p, g, s, cName = '') {
+async function toggleSubjectLock(locked, p, g, s, cName) {
   const period = p || $('slPeriod').value, grade = g || $('slGrade').value, subject = s || $('slSub').value;
+  const cls = cName !== undefined ? cName : ($('slClass')?.value || '');
   if (!period || !grade || !subject) return notify('اختر الفترة والصف والمادة', 'warning');
-  const { error } = await SB.rpc('control_toggle_subject_lock', { p_token: st.ctrlToken, p_period: period, p_grade: grade, p_subject: subject, p_locked: locked, p_class: cName });
+  const { error } = await SB.rpc('control_toggle_subject_lock', { p_token: st.ctrlToken, p_period: period, p_grade: grade, p_subject: subject, p_locked: locked, p_class: cls });
   if (error) return notify(error.message, 'error');
-  notify(locked ? `تم قفل ${subject} (${grade}${cName?' - '+cName:''}) ✓` : `تم فتح ${subject} (${grade}${cName?' - '+cName:''}) ✓`, 'success');
+  notify(locked ? `تم قفل ${subject} (${grade}${cls?' - '+cls:''}) ✓` : `تم فتح ${subject} (${grade}${cls?' - '+cls:''}) ✓`, 'success');
   loadSubjectLocks();
 }
 
